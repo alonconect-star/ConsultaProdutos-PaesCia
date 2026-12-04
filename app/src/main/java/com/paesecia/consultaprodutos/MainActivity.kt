@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
         }
         topBar.addView(settingsButton, LinearLayout.LayoutParams(dp(52), dp(52)))
         root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
-        barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; setSingleLine(true); setTextColor(Color.BLACK); setHintTextColor(Color.DKGRAY); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
+        barcode=EditText(this).apply { hint="Digite o código de barras ou nome do produto"; textSize=18f; setSingleLine(true); setTextColor(Color.BLACK); setHintTextColor(Color.DKGRAY); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
         root.addView(barcode, LinearLayout.LayoutParams(-1,-2))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setPadding(0,dp(10),0,dp(10)) }
         val scan=Button(this).apply { text="📷 LER CÓDIGO"; setOnClickListener { openScanner() } }
@@ -139,29 +139,31 @@ class MainActivity : AppCompatActivity() {
                 }
                 val jdbcUrl="jdbc:postgresql://$host:$port/$DB_NAME"
                 DriverManager.getConnection(jdbcUrl,props).use { connection ->
-                    // Seleciona as colunas disponíveis na view. Isso evita falha
-                    // quando algum campo opcional (como markup) não existe.
+                    // Pesquisa por código exato ou por parte do nome do produto.
                     val sql = """
                         SELECT *
                         FROM public.vw_pesquisa_produto
                         WHERE CAST(cod_barra AS TEXT) = ?
-                        LIMIT 1
+                           OR COALESCE(desc_produto::TEXT, '') ILIKE ?
+                        ORDER BY CASE WHEN CAST(cod_barra AS TEXT) = ? THEN 0 ELSE 1 END,
+                                 desc_produto
+                        LIMIT 50
                     """.trimIndent()
                     connection.prepareStatement(sql).use { statement ->
-                        statement.setString(1,code)
+                        statement.setString(1, code)
+                        statement.setString(2, "%$code%")
+                        statement.setString(3, code)
                         statement.executeQuery().use { rs ->
-                            if(rs.next()) {
-                                val metadata = rs.metaData
-                                val availableColumns = (1..metadata.columnCount).associateBy {
-                                    metadata.getColumnLabel(it).lowercase(Locale.ROOT)
-                                }
-                                val product=JSONObject()
+                            val products = mutableListOf<JSONObject>()
+                            val metadata = rs.metaData
+                            val availableColumns = (1..metadata.columnCount).associateBy {
+                                metadata.getColumnLabel(it).lowercase(Locale.ROOT)
+                            }
+                            while (rs.next()) {
+                                val product = JSONObject()
                                 keys.forEach { key ->
-                                    var columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
-                                    // Algumas views usam outro nome para a descrição da família.
+                                    val columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
                                     if (key == "desc_familia") {
-                                        // Prioriza colunas com nome/descrição da família e,
-                                        // se houver mais de uma, procura a primeira com valor.
                                         val familyColumns = (1..metadata.columnCount).filter {
                                             metadata.getColumnLabel(it).lowercase(Locale.ROOT)
                                                 .replace("_", "").contains("famil")
@@ -179,13 +181,18 @@ class MainActivity : AppCompatActivity() {
                                         }
                                         product.put(key, familyValue ?: "")
                                     } else {
-                                        val value = if(columnIndex != null) rs.getObject(columnIndex) else null
-                                        product.put(key, if(value==null) "" else value.toString())
+                                        val value = if (columnIndex != null) rs.getObject(columnIndex) else null
+                                        product.put(key, if (value == null) "" else value.toString())
                                     }
                                 }
-                                runOnUiThread { showProduct(product) }
-                            } else {
-                                runOnUiThread { showMessage("Produto não encontrado.") }
+                                products.add(product)
+                            }
+                            runOnUiThread {
+                                when (products.size) {
+                                    0 -> showMessage("Produto não encontrado.")
+                                    1 -> showProduct(products[0])
+                                    else -> showProductList(products)
+                                }
                             }
                         }
                     }
@@ -218,6 +225,48 @@ class MainActivity : AppCompatActivity() {
             maximumFractionDigits = 2
         }
         return formatter.format(number)
+    }
+
+    private fun showProductList(products: List<JSONObject>) {
+        result.removeAllViews()
+        result.addView(TextView(this).apply {
+            text = "${products.size} PRODUTOS ENCONTRADOS"
+            textSize = 17f
+            setTextColor(Color.rgb(25, 100, 150))
+            setPadding(0, 0, 0, dp(8))
+        })
+        products.forEach { product ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setOnClickListener { showProduct(product) }
+            }
+            item.addView(TextView(this).apply {
+                text = product.optString("desc_produto", "Produto")
+                textSize = 16f
+                setTextColor(Color.rgb(25, 45, 65))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            item.addView(TextView(this).apply {
+                text = "Código: ${product.optString("cod_produto")}   |   Barras: ${product.optString("cod_barra")}"
+                textSize = 13f
+                setTextColor(Color.DKGRAY)
+                setPadding(0, dp(4), 0, 0)
+            })
+            item.addView(TextView(this).apply {
+                text = "Preço: R$ ${formatProductValue("preco_venda", product.optString("preco_venda"))}"
+                textSize = 14f
+                setTextColor(Color.rgb(25, 125, 75))
+                setPadding(0, dp(4), 0, 0)
+            })
+            result.addView(item)
+            result.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(230, 233, 237))
+            }, LinearLayout.LayoutParams(-1, dp(1)))
+        }
     }
 
     private fun showProduct(p:JSONObject) {
