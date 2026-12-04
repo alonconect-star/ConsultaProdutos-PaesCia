@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(header, LinearLayout.LayoutParams(-1,-2))
         val title=TextView(this).apply { text="Consulta Preço"; textSize=20f; setTextColor(Color.rgb(25,45,65)); gravity=Gravity.CENTER; setPadding(0,dp(8),0,dp(12)) }
         root.addView(title)
-        barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; setSingleLine(true); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
+        barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; setSingleLine(true); setTextColor(Color.BLACK); setHintTextColor(Color.DKGRAY); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
         root.addView(barcode, LinearLayout.LayoutParams(-1,-2))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setPadding(0,dp(10),0,dp(10)) }
         val scan=Button(this).apply { text="📷 LER CÓDIGO"; setOnClickListener { openScanner() } }
@@ -121,7 +121,14 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 val product=JSONObject()
                                 keys.forEach { key ->
-                                    val columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
+                                    var columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
+                                    // Algumas views usam outro nome para a descrição da família.
+                                    if (columnIndex == null && key == "desc_familia") {
+                                        columnIndex = (1..metadata.columnCount).firstOrNull {
+                                            val columnName = metadata.getColumnLabel(it).lowercase(Locale.ROOT)
+                                            columnName.contains("famil")
+                                        }
+                                    }
                                     val value = if(columnIndex != null) rs.getObject(columnIndex) else null
                                     product.put(key, if(value==null) "" else value.toString())
                                 }
@@ -150,14 +157,26 @@ class MainActivity : AppCompatActivity() {
         result.removeAllViews()
         result.addView(TextView(this).apply { text=message; textSize=16f; setTextColor(Color.rgb(150,55,35)); setPadding(0,dp(12),0,dp(12)) })
     }
+    private fun formatProductValue(key:String, raw:String):String {
+        if (raw.isBlank() || raw == "null") return ""
+        val decimalFields = setOf("preco_custo", "preco_venda", "fracao_qtde", "estoque", "markup")
+        if (key !in decimalFields) return raw
+        val number = raw.replace(",", ".").toBigDecimalOrNull() ?: return raw
+        val formatter = NumberFormat.getNumberInstance(Locale("pt", "BR")).apply {
+            minimumFractionDigits = 2
+            maximumFractionDigits = 2
+        }
+        return formatter.format(number)
+    }
+
     private fun showProduct(p:JSONObject) {
         result.removeAllViews()
         result.addView(TextView(this).apply { text="PRODUTO ENCONTRADO"; textSize=17f; setTextColor(Color.rgb(25,125,75)); setPadding(0,0,0,dp(8)) })
         keys.forEachIndexed { i,key ->
-            val value=p.optString(key,"")
+            val value=formatProductValue(key,p.optString(key,""))
             val line=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(4),dp(8),dp(4),dp(8)) }
             line.addView(TextView(this).apply { text=label(i); textSize=12f; setTextColor(Color.GRAY) })
-            line.addView(TextView(this).apply { text=if(value=="null") "" else value; textSize=17f; setTextColor(Color.rgb(30,40,50)) })
+            line.addView(TextView(this).apply { text=value; textSize=17f; setTextColor(Color.rgb(30,40,50)) })
             result.addView(line)
             val divider=View(this).apply { setBackgroundColor(Color.rgb(230,233,237)) }
             result.addView(divider,LinearLayout.LayoutParams(-1,dp(1)))
