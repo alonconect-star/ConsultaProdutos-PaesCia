@@ -103,9 +103,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 val jdbcUrl="jdbc:postgresql://$host:$port/$DB_NAME"
                 DriverManager.getConnection(jdbcUrl,props).use { connection ->
+                    // Seleciona as colunas disponíveis na view. Isso evita falha
+                    // quando algum campo opcional (como markup) não existe.
                     val sql = """
-                        SELECT cod_produto, cod_barra, desc_produto, preco_custo,
-                               markup, preco_venda, fracao_qtde, estoque, desc_familia
+                        SELECT *
                         FROM public.vw_pesquisa_produto
                         WHERE CAST(cod_barra AS TEXT) = ?
                         LIMIT 1
@@ -114,9 +115,14 @@ class MainActivity : AppCompatActivity() {
                         statement.setString(1,code)
                         statement.executeQuery().use { rs ->
                             if(rs.next()) {
+                                val metadata = rs.metaData
+                                val availableColumns = (1..metadata.columnCount).associateBy {
+                                    metadata.getColumnLabel(it).lowercase(Locale.ROOT)
+                                }
                                 val product=JSONObject()
                                 keys.forEach { key ->
-                                    val value=rs.getObject(key)
+                                    val columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
+                                    val value = if(columnIndex != null) rs.getObject(columnIndex) else null
                                     product.put(key, if(value==null) "" else value.toString())
                                 }
                                 runOnUiThread { showProduct(product) }
