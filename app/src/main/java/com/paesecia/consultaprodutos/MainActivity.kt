@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(company)
         val title=TextView(this).apply { text=cfg("screen_title","Consulta de produtos"); textSize=20f; setTextColor(Color.rgb(25,45,65)); gravity=Gravity.CENTER; setPadding(0,dp(8),0,dp(12)) }
         root.addView(title)
-        barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; singleLine=true; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
+        barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; setSingleLine(true); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
         root.addView(barcode, LinearLayout.LayoutParams(-1,-2))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setPadding(0,dp(10),0,dp(10)) }
         val scan=Button(this).apply { text="📷 LER CÓDIGO"; setOnClickListener { openScanner() } }
@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity() {
         val inputs= mutableListOf<EditText>()
         fields.forEach { (hint,value) ->
             form.addView(TextView(this).apply { text=hint; textSize=13f; setTextColor(Color.DKGRAY); setPadding(0,dp(8),0,dp(3)) })
-            val edit=EditText(this).apply { setText(value); textSize=15f; singleLine=true }
+            val edit=EditText(this).apply { setText(value); textSize=15f; setSingleLine(true) }
             if(hint.contains("Chave")) edit.inputType= android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             form.addView(edit); inputs.add(edit)
         }
