@@ -48,7 +48,7 @@ tasks.register('patchPostgresqlDriver', Jar) {
     archiveFileName = 'postgresql-42.2.27-android.jar'
     destinationDirectory = file("$buildDir/patched")
     from {
-        zipTree(configurations.postgresDriver.singleFile)
+        configurations.postgresDriver.collect { jarFile -> zipTree(jarFile) }
     }
     exclude 'org/postgresql/util/PGPropertyMaxResultBufferParser.class'
 }
