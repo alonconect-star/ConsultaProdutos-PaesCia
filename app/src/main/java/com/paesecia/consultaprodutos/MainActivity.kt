@@ -13,9 +13,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.sql.DriverManager
+import java.util.Properties
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -42,11 +41,9 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun buildUi() {
         root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); setBackgroundColor(Color.rgb(245,247,250)) }
-        header = TextView(this).apply { text=cfg("app_name","Consulta de Produtos"); textSize=23f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(dp(12),dp(18),dp(12),dp(18)); setBackgroundColor(Color.rgb(13,59,102)) }
+        header = TextView(this).apply { text="Consulta Preço"; textSize=23f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(dp(12),dp(18),dp(12),dp(18)); setBackgroundColor(Color.rgb(13,59,102)) }
         root.addView(header, LinearLayout.LayoutParams(-1,-2))
-        val company=TextView(this).apply { text=cfg("company","Pães & Cia"); textSize=15f; setTextColor(Color.DKGRAY); gravity=Gravity.CENTER; setPadding(0,dp(10),0,dp(10)) }
-        root.addView(company)
-        val title=TextView(this).apply { text=cfg("screen_title","Consulta de produtos"); textSize=20f; setTextColor(Color.rgb(25,45,65)); gravity=Gravity.CENTER; setPadding(0,dp(8),0,dp(12)) }
+        val title=TextView(this).apply { text="Consulta Preço"; textSize=20f; setTextColor(Color.rgb(25,45,65)); gravity=Gravity.CENTER; setPadding(0,dp(8),0,dp(12)) }
         root.addView(title)
         barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; setSingleLine(true); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
         root.addView(barcode, LinearLayout.LayoutParams(-1,-2))
@@ -82,24 +79,62 @@ class MainActivity : AppCompatActivity() {
     private fun search() {
         val code=barcode.text.toString().trim()
         if(code.isEmpty()){ Toast.makeText(this,"Informe ou leia um código de barras.",Toast.LENGTH_SHORT).show(); return }
-        val endpoint=cfg("api_url","http://192.168.0.200/servidor_api/produto.php").trim()
-        val token=cfg("api_token","")
+
+        val host=cfg("db_host","192.168.0.200").trim()
+        val port=cfg("db_port","5432").trim()
+        if(host.isEmpty() || port.isEmpty() || port.toIntOrNull() !in 1..65535) {
+            showMessage("Informe um IP e uma porta PostgreSQL válidos nas configurações.")
+            return
+        }
+
         result.removeAllViews()
         result.addView(TextView(this).apply { text="Consultando produto..."; textSize=16f })
         executor.execute {
             try {
-                val url=URL(endpoint + (if(endpoint.contains("?")) "&" else "?") + "barcode="+URLEncoder.encode(code,"UTF-8"))
-                val conn=url.openConnection() as HttpURLConnection
-                conn.connectTimeout=10000; conn.readTimeout=15000; conn.requestMethod="GET"
-                if(token.isNotBlank()) conn.setRequestProperty("X-API-Key",token)
-                val body=(if(conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use{it.readText()}
-                val json=JSONObject(body)
-                runOnUiThread {
-                    if(json.optBoolean("success")) showProduct(json.getJSONObject("product"))
-                    else showMessage(json.optString("message","Produto não encontrado."))
+                Class.forName("org.postgresql.Driver")
+                val props=Properties().apply {
+                    setProperty("user", DB_USER)
+                    setProperty("password", DB_PASSWORD)
+                    setProperty("sslmode", "disable")
+                    setProperty("connectTimeout", "10")
+                    setProperty("socketTimeout", "15")
+                    setProperty("tcpKeepAlive", "true")
                 }
-                conn.disconnect()
-            } catch(e:Exception) { runOnUiThread { showMessage("Não foi possível consultar. Verifique a URL da API e a conexão.\n${e.message ?: ""}") } }
+                val jdbcUrl="jdbc:postgresql://$host:$port/$DB_NAME"
+                DriverManager.getConnection(jdbcUrl,props).use { connection ->
+                    val sql = """
+                        SELECT cod_produto, cod_barra, desc_produto, preco_custo,
+                               markup, preco_venda, fracao_qtde, estoque, desc_familia
+                        FROM public.vw_pesquisa_produto
+                        WHERE CAST(cod_barra AS TEXT) = ?
+                        LIMIT 1
+                    """.trimIndent()
+                    connection.prepareStatement(sql).use { statement ->
+                        statement.setString(1,code)
+                        statement.executeQuery().use { rs ->
+                            if(rs.next()) {
+                                val product=JSONObject()
+                                keys.forEach { key ->
+                                    val value=rs.getObject(key)
+                                    product.put(key, if(value==null) "" else value.toString())
+                                }
+                                runOnUiThread { showProduct(product) }
+                            } else {
+                                runOnUiThread { showMessage("Produto não encontrado.") }
+                            }
+                        }
+                    }
+                }
+            } catch(e:Exception) {
+                android.util.Log.e("ConsultaPreco","Falha na consulta PostgreSQL",e)
+                val detail = when {
+                    e.message?.contains("Connection refused",true)==true -> "Conexão recusada. Confira o IP, a porta e o firewall."
+                    e.message?.contains("timeout",true)==true -> "Tempo esgotado. Confira se o PostgreSQL aceita conexões pela rede."
+                    e.message?.contains("password",true)==true || e.message?.contains("authentication",true)==true -> "Falha de autenticação no PostgreSQL."
+                    else -> (e.message ?: "Erro desconhecido")
+                }
+                runOnUiThread { showMessage("Não foi possível consultar o PostgreSQL. $detail") }
+            }
         }
     }
 
@@ -128,52 +163,61 @@ class MainActivity : AppCompatActivity() {
         }
 
         form.addView(TextView(this).apply {
-            text = "Endereço da API"
+            text = "IP do servidor"
             textSize = 14f
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(8), 0, dp(3))
         })
-        val urlInput = EditText(this).apply {
-            setText(cfg("api_url", "http://192.168.0.200/servidor_api/produto.php"))
+        val ipInput = EditText(this).apply {
+            setText(cfg("db_host", "192.168.0.200"))
             textSize = 15f
             setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            hint = "http://servidor/servidor_api/produto.php"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            hint = "192.168.0.200"
         }
-        form.addView(urlInput, LinearLayout.LayoutParams(-1, -2))
+        form.addView(ipInput, LinearLayout.LayoutParams(-1, -2))
 
         form.addView(TextView(this).apply {
-            text = "Token da API"
+            text = "Porta PostgreSQL"
             textSize = 14f
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(12), 0, dp(3))
         })
-        val tokenInput = EditText(this).apply {
-            setText(cfg("api_token", ""))
+        val portInput = EditText(this).apply {
+            setText(cfg("db_port", "5432"))
             textSize = 15f
             setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            hint = "Informe o token configurado no servidor"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "5432"
         }
-        form.addView(tokenInput, LinearLayout.LayoutParams(-1, -2))
+        form.addView(portInput, LinearLayout.LayoutParams(-1, -2))
 
         AlertDialog.Builder(this)
-            .setTitle("Configurações da API")
+            .setTitle("Configurações")
             .setView(form)
             .setPositiveButton("SALVAR") { _, _ ->
-                val url = urlInput.text.toString().trim()
-                val token = tokenInput.text.toString().trim()
-                if (url.isEmpty()) {
-                    Toast.makeText(this, "Informe o endereço da API.", Toast.LENGTH_LONG).show()
+                val host = ipInput.text.toString().trim()
+                val port = portInput.text.toString().trim()
+                if (host.isEmpty() || port.toIntOrNull() !in 1..65535) {
+                    Toast.makeText(this, "Informe um IP e uma porta válidos.", Toast.LENGTH_LONG).show()
                     settingsDialog()
                 } else {
                     prefs.edit()
-                        .putString("api_url", url)
-                        .putString("api_token", token)
+                        .putString("db_host", host)
+                        .putString("db_port", port)
                         .apply()
-                    Toast.makeText(this, "URL e token da API salvos.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Configurações salvas.", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("CANCELAR", null)
             .show()
-    }}
+    }
+
+    companion object {
+        // Dados internos da conexão PostgreSQL. Não são exibidos na tela de configurações.
+        private const val DB_NAME = "gestores"
+        private const val DB_USER = "brajan"
+        private const val DB_PASSWORD = "orple"
+    }
+}
+}
