@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity() {
         val scrollView = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            addView(root, ScrollView.LayoutParams(-1,-2))
+            addView(root)
         }
         setContentView(scrollView)
     }
