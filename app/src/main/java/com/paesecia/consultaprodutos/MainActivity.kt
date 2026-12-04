@@ -47,6 +47,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(8), dp(10), dp(8))
             setBackgroundColor(Color.rgb(13, 59, 102))
         }
+        val logo = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo"
+        }
+        topBar.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+            marginEnd = dp(12)
+        })
         header = TextView(this).apply {
             text = "Consultas"
             textSize = 23f
