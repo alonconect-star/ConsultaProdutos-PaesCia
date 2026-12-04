@@ -126,13 +126,14 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-            } catch(e:Exception) {
+            } catch(e:Throwable) {
                 android.util.Log.e("ConsultaPreco","Falha na consulta PostgreSQL",e)
                 val detail = when {
                     e.message?.contains("Connection refused",true)==true -> "Conexão recusada. Confira o IP, a porta e o firewall."
                     e.message?.contains("timeout",true)==true -> "Tempo esgotado. Confira se o PostgreSQL aceita conexões pela rede."
                     e.message?.contains("password",true)==true || e.message?.contains("authentication",true)==true -> "Falha de autenticação no PostgreSQL."
-                    else -> (e.message ?: "Erro desconhecido")
+                    e is LinkageError || e is NoClassDefFoundError -> "O driver PostgreSQL não é compatível com este Android: ${e.message ?: "biblioteca ausente"}"
+                    else -> (e.message ?: e.javaClass.simpleName)
                 }
                 runOnUiThread { showMessage("Não foi possível consultar o PostgreSQL. $detail") }
             }
