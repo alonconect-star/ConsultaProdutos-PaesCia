@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
     private fun search() {
         val code=barcode.text.toString().trim()
         if(code.isEmpty()){ Toast.makeText(this,"Informe ou leia um código de barras.",Toast.LENGTH_SHORT).show(); return }
-        val endpoint=cfg("api_url","http://192.168.0.200/consultas-api/produto.php").trim()
+        val endpoint=cfg("api_url","http://192.168.0.200/servidor_api/produto.php").trim()
         val token=cfg("api_token","")
         result.removeAllViews()
         result.addView(TextView(this).apply { text="Consultando produto..."; textSize=16f })
@@ -122,32 +122,58 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun settingsDialog() {
-        val fields= mutableListOf<Pair<String,String>>()
-        fields.add("Nome do aplicativo" to cfg("app_name","Consulta de Produtos"))
-        fields.add("Nome da empresa" to cfg("company","Pães & Cia"))
-        fields.add("Título da consulta" to cfg("screen_title","Consulta de produtos"))
-        fields.add("Endereço da API (URL completa)" to cfg("api_url","http://192.168.0.200/consultas-api/produto.php"))
-        fields.add("Chave da API (opcional)" to cfg("api_token",""))
-        defaults.forEachIndexed { i,d -> fields.add("Rótulo: $d" to label(i)) }
-        val container=ScrollView(this)
-        val form=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
-        val inputs= mutableListOf<EditText>()
-        fields.forEach { (hint,value) ->
-            form.addView(TextView(this).apply { text=hint; textSize=13f; setTextColor(Color.DKGRAY); setPadding(0,dp(8),0,dp(3)) })
-            val edit=EditText(this).apply { setText(value); textSize=15f; setSingleLine(true) }
-            if(hint.contains("Chave")) edit.inputType= android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            form.addView(edit); inputs.add(edit)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
         }
-        container.addView(form)
-        AlertDialog.Builder(this).setTitle("Configurações").setView(container)
-            .setPositiveButton("SALVAR") { _,_ ->
-                val e=prefs.edit()
-                e.putString("app_name",inputs[0].text.toString()); e.putString("company",inputs[1].text.toString())
-                e.putString("screen_title",inputs[2].text.toString()); e.putString("api_url",inputs[3].text.toString())
-                e.putString("api_token",inputs[4].text.toString())
-                for(i in 0..8) e.putString("label_$i",inputs[5+i].text.toString())
-                e.apply(); Toast.makeText(this,"Configurações salvas. Reabra a tela para atualizar os títulos.",Toast.LENGTH_LONG).show()
-                buildUi()
-            }.setNegativeButton("CANCELAR",null).show()
-    }
-}
+
+        form.addView(TextView(this).apply {
+            text = "Endereço da API"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(8), 0, dp(3))
+        })
+        val urlInput = EditText(this).apply {
+            setText(cfg("api_url", "http://192.168.0.200/servidor_api/produto.php"))
+            textSize = 15f
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            hint = "http://servidor/servidor_api/produto.php"
+        }
+        form.addView(urlInput, LinearLayout.LayoutParams(-1, -2))
+
+        form.addView(TextView(this).apply {
+            text = "Token da API"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(12), 0, dp(3))
+        })
+        val tokenInput = EditText(this).apply {
+            setText(cfg("api_token", ""))
+            textSize = 15f
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "Informe o token configurado no servidor"
+        }
+        form.addView(tokenInput, LinearLayout.LayoutParams(-1, -2))
+
+        AlertDialog.Builder(this)
+            .setTitle("Configurações da API")
+            .setView(form)
+            .setPositiveButton("SALVAR") { _, _ ->
+                val url = urlInput.text.toString().trim()
+                val token = tokenInput.text.toString().trim()
+                if (url.isEmpty()) {
+                    Toast.makeText(this, "Informe o endereço da API.", Toast.LENGTH_LONG).show()
+                    settingsDialog()
+                } else {
+                    prefs.edit()
+                        .putString("api_url", url)
+                        .putString("api_token", token)
+                        .apply()
+                    Toast.makeText(this, "URL e token da API salvos.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("CANCELAR", null)
+            .show()
+    }}
