@@ -41,10 +41,33 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun buildUi() {
         root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); setBackgroundColor(Color.rgb(245,247,250)) }
-        header = TextView(this).apply { text="Consulta Preço"; textSize=23f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(dp(12),dp(18),dp(12),dp(18)); setBackgroundColor(Color.rgb(13,59,102)) }
-        root.addView(header, LinearLayout.LayoutParams(-1,-2))
-        val title=TextView(this).apply { text="Consulta Preço"; textSize=20f; setTextColor(Color.rgb(25,45,65)); gravity=Gravity.CENTER; setPadding(0,dp(8),0,dp(12)) }
-        root.addView(title)
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(10), dp(8))
+            setBackgroundColor(Color.rgb(13, 59, 102))
+        }
+        header = TextView(this).apply {
+            text = "Consultas"
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        topBar.addView(header, LinearLayout.LayoutParams(0, dp(54), 1f))
+        val settingsButton = TextView(this).apply {
+            text = "⚙"
+            textSize = 28f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Configurações"
+            setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener { settingsDialog() }
+            isClickable = true
+            isFocusable = true
+        }
+        topBar.addView(settingsButton, LinearLayout.LayoutParams(dp(52), dp(52)))
+        root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
         barcode=EditText(this).apply { hint="Digite ou leia o código de barras"; textSize=18f; setSingleLine(true); setTextColor(Color.BLACK); setHintTextColor(Color.DKGRAY); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
         root.addView(barcode, LinearLayout.LayoutParams(-1,-2))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setPadding(0,dp(10),0,dp(10)) }
@@ -52,8 +75,6 @@ class MainActivity : AppCompatActivity() {
         val search=Button(this).apply { text="CONSULTAR"; setOnClickListener { search() } }
         actions.addView(scan, LinearLayout.LayoutParams(0,-2,1f)); actions.addView(search, LinearLayout.LayoutParams(0,-2,1f))
         root.addView(actions)
-        val settings=TextView(this).apply { text="⚙ Configurações"; textSize=14f; setTextColor(Color.rgb(20,93,160)); gravity=Gravity.END; setPadding(0,dp(4),0,dp(10)); setOnClickListener { settingsDialog() } }
-        root.addView(settings)
         result=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
         // Toda a tela fica dentro de uma rolagem vertical, inclusive os campos
         // superiores e todos os dados do produto.
