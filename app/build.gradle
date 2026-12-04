@@ -2,6 +2,11 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+
+configurations {
+    postgresDriver
+}
+
 android {
     namespace 'com.paesecia.consultaprodutos'
     compileSdk 35
@@ -23,6 +28,7 @@ android {
         versionName '1.0'
     }
 }
+
 dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
@@ -32,5 +38,21 @@ dependencies {
     implementation 'androidx.camera:camera-lifecycle:1.4.1'
     implementation 'androidx.camera:camera-view:1.4.1'
     implementation 'com.google.mlkit:barcode-scanning:17.3.0'
-    implementation 'org.postgresql:postgresql:42.2.27'
+
+    // Driver separado para substituir a classe que depende de JMX (ausente no Android).
+    postgresDriver 'org.postgresql:postgresql:42.2.27'
+    implementation files("$buildDir/patched/postgresql-42.2.27-android.jar")
+}
+
+tasks.register('patchPostgresqlDriver', Jar) {
+    archiveFileName = 'postgresql-42.2.27-android.jar'
+    destinationDirectory = file("$buildDir/patched")
+    from {
+        zipTree(configurations.postgresDriver.singleFile)
+    }
+    exclude 'org/postgresql/util/PGPropertyMaxResultBufferParser.class'
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('patchPostgresqlDriver')
 }
