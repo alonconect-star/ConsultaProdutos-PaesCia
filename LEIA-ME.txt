@@ -1,0 +1,85 @@
+CONSULTA DE PRODUTOS - PAES & CIA
+================================
+
+O que acompanha
+---------------
+1) Projeto Android nativo em Kotlin (código-fonte).
+2) Leitor de código de barras pela câmera (CameraX + Google ML Kit).
+3) API PHP para consultar o PostgreSQL.
+4) Configuração dos nove campos solicitados.
+5) Tela de configurações no Android para alterar nome do app, empresa,
+   título, URL da API, chave e rótulos dos campos.
+
+IMPORTANTE SOBRE O APK
+----------------------
+Este ZIP contém o projeto-fonte Android, não um APK já compilado.
+Para gerar o APK é necessário Android Studio/SDK e conexão para baixar
+as dependências Gradle. Abra a pasta deste projeto no Android Studio,
+aguarde a sincronização e use Build > Build APK(s).
+O APK de depuração normalmente fica em app/build/outputs/apk/debug/app-debug.apk.
+
+INSTALAÇÃO DA API NO SERVIDOR
+-----------------------------
+1) No servidor 192.168.0.200, crie uma pasta web, por exemplo:
+   C:\xampp\htdocs\consultas-api\
+   ou a pasta equivalente do seu Apache.
+2) Copie produto.php e config.php para essa pasta.
+3) Edite config.php com o usuário e senha reais do PostgreSQL.
+4) Troque api_token por uma chave longa e aleatória.
+5) Confirme que o PHP tem a extensão pdo_pgsql habilitada.
+6) Teste a URL no navegador:
+   http://192.168.0.200/consultas-api/produto.php?barcode=CODIGO
+   Sem o cabeçalho X-API-Key a API deve responder acesso não autorizado.
+7) No aplicativo, abra Configurações e informe a URL completa e a mesma
+   chave definida em config.php.
+
+BANCO E COLUNAS
+---------------
+Configuração inicial:
+Host: 192.168.0.200
+Porta: 5432
+Banco: gestores
+Schema: public
+View: vw_pesquisa_produto
+
+O arquivo config.php espera que a view tenha as nove colunas:
+cod_produto, cod_barra, desc_produto, preco_custo, markup, preco_venda,
+fracao_qtde, estoque, desc_familia.
+
+Se algum nome for diferente, ajuste somente o lado direito do mapeamento
+em config.php. Exemplo:
+'preco_venda' => 'nome_real_da_coluna',
+
+SEGURANÇA E REDE
+----------------
+- Não exponha a porta 5432 do PostgreSQL à internet.
+- Prefira HTTPS na API quando acessar fora da rede local.
+- Troque a senha do banco, pois a senha enviada na conversa deve ser
+  considerada exposta.
+- A chave da API no APK pode ser extraída por alguém com conhecimento
+  técnico; para uso corporativo/publicação, implemente autenticação por
+  usuário e HTTPS.
+- A configuração inicial da API é para rede local. Android pode bloquear
+  tráfego HTTP em versões futuras ou políticas específicas; configure HTTPS
+  para uso fora da LAN.
+
+OBSERVAÇÃO
+----------
+A configuração original enviada continha apenas barcode, description e
+price e tinha um caractere extra após preco_venda. Esta versão foi preparada
+para os nove campos solicitados. É necessário confirmar que todos eles
+existem na view vw_pesquisa_produto.
+
+COMPILACAO AUTOMATICA NO GITHUB (SEM ANDROID STUDIO NO PC)
+----------------------------------------------------------
+O projeto inclui .github/workflows/android-apk.yml.
+1) Crie um repositório no GitHub e envie os arquivos/pastas deste ZIP
+   (extraia o ZIP antes de enviar; envie o conteúdo, incluindo .github).
+2) Abra a aba Actions do repositório.
+3) Se aparecer, confirme "I understand my workflows, go ahead and enable them".
+4) Selecione "Gerar APK Android" e clique em "Run workflow".
+5) Aguarde o job terminar com status verde.
+6) Abra a execução concluída e baixe o artefato
+   "ConsultaProdutos-PaesCia-APK". Dentro estará app-debug.apk.
+
+A compilação também é disparada quando houver push para main ou master.
