@@ -55,8 +55,15 @@ class MainActivity : AppCompatActivity() {
         val settings=TextView(this).apply { text="⚙ Configurações"; textSize=14f; setTextColor(Color.rgb(20,93,160)); gravity=Gravity.END; setPadding(0,dp(4),0,dp(10)); setOnClickListener { settingsDialog() } }
         root.addView(settings)
         result=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
-        root.addView(result, LinearLayout.LayoutParams(-1,0,1f))
-        setContentView(root)
+        // Toda a tela fica dentro de uma rolagem vertical, inclusive os campos
+        // superiores e todos os dados do produto.
+        root.addView(result, LinearLayout.LayoutParams(-1,-2))
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(root, ScrollView.LayoutParams(-1,-2))
+        }
+        setContentView(scrollView)
     }
 
     private fun openScanner() {
@@ -123,14 +130,29 @@ class MainActivity : AppCompatActivity() {
                                 keys.forEach { key ->
                                     var columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
                                     // Algumas views usam outro nome para a descrição da família.
-                                    if (columnIndex == null && key == "desc_familia") {
-                                        columnIndex = (1..metadata.columnCount).firstOrNull {
-                                            val columnName = metadata.getColumnLabel(it).lowercase(Locale.ROOT)
-                                            columnName.contains("famil")
+                                    if (key == "desc_familia") {
+                                        // Prioriza colunas com nome/descrição da família e,
+                                        // se houver mais de uma, procura a primeira com valor.
+                                        val familyColumns = (1..metadata.columnCount).filter {
+                                            metadata.getColumnLabel(it).lowercase(Locale.ROOT)
+                                                .replace("_", "").contains("famil")
+                                        }.sortedBy {
+                                            val n = metadata.getColumnLabel(it).lowercase(Locale.ROOT)
+                                            when {
+                                                n.contains("desc") || n.contains("descr") -> 0
+                                                n.contains("nome") || n.contains("name") -> 1
+                                                n.startsWith("cod") || n.startsWith("id") -> 3
+                                                else -> 2
+                                            }
                                         }
+                                        val familyValue = familyColumns.firstNotNullOfOrNull { index ->
+                                            rs.getObject(index)?.toString()?.takeIf { it.isNotBlank() && it != "null" }
+                                        }
+                                        product.put(key, familyValue ?: "")
+                                    } else {
+                                        val value = if(columnIndex != null) rs.getObject(columnIndex) else null
+                                        product.put(key, if(value==null) "" else value.toString())
                                     }
-                                    val value = if(columnIndex != null) rs.getObject(columnIndex) else null
-                                    product.put(key, if(value==null) "" else value.toString())
                                 }
                                 runOnUiThread { showProduct(product) }
                             } else {
