@@ -82,7 +82,8 @@ class MainActivity : AppCompatActivity() {
 
         val host=cfg("db_host","192.168.0.200").trim()
         val port=cfg("db_port","5432").trim()
-        if(host.isEmpty() || port.isEmpty() || port.toIntOrNull() !in 1..65535) {
+        val portNumber = port.toIntOrNull()
+        if(host.isEmpty() || portNumber == null || portNumber !in 1..65535) {
             showMessage("Informe um IP e uma porta PostgreSQL válidos nas configurações.")
             return
         }
@@ -198,7 +199,8 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("SALVAR") { _, _ ->
                 val host = ipInput.text.toString().trim()
                 val port = portInput.text.toString().trim()
-                if (host.isEmpty() || port.toIntOrNull() !in 1..65535) {
+                val portNumber = port.toIntOrNull()
+                if (host.isEmpty() || portNumber == null || portNumber !in 1..65535) {
                     Toast.makeText(this, "Informe um IP e uma porta válidos.", Toast.LENGTH_LONG).show()
                     settingsDialog()
                 } else {
@@ -219,5 +221,4 @@ class MainActivity : AppCompatActivity() {
         private const val DB_USER = "brajan"
         private const val DB_PASSWORD = "orple"
     }
-}
 }
