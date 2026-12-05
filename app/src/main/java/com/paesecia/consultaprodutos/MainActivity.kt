@@ -502,7 +502,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (cfg("db_user").isBlank()) {
-            showMessage("A configuração do banco de dados ainda não foi feita. Configure o usuário e a senha do PostgreSQL.")
+            showMessage("A configuração do banco de dados ainda não foi feita. Configure o usuário e a senha.")
             return
         }
 
@@ -617,7 +617,7 @@ class MainActivity : AppCompatActivity() {
                     errorMessages.contains("no PostgreSQL user name specified", true) ||
                         errorMessages.contains("nenhum nome de usuário do PostgreSQL", true) ||
                         errorMessages.contains("user name", true) && errorMessages.contains("startup packet", true) ->
-                        "A configuração do banco de dados ainda não foi feita. Configure o usuário e a senha do PostgreSQL."
+                        "A configuração do banco de dados ainda não foi feita. Configure o usuário e a senha."
                     errorMessages.contains("Connection refused", true) ||
                         errorMessages.contains("Conexão recusada", true) ->
                         "Servidor offline ou desligado. Verifique se o servidor está ligado e conectado à rede."
