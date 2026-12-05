@@ -277,7 +277,7 @@ class MainActivity : AppCompatActivity() {
         val resultScroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            addView(result, ViewGroup.LayoutParams(-1, -2))
+            addView(result, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
