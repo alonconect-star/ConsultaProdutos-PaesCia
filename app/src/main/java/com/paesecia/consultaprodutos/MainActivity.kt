@@ -439,6 +439,10 @@ class MainActivity : AppCompatActivity() {
             showMessage("Informe um IP e uma porta PostgreSQL válidos nas configurações.")
             return
         }
+        if (cfg("db_user").isBlank()) {
+            showMessage("A configuração do banco de dados ainda não foi feita. Configure o usuário e a senha do PostgreSQL.")
+            return
+        }
 
         result.removeAllViews()
         result.addView(TextView(this).apply { text="Consultando produto..."; textSize=16f })
@@ -544,14 +548,28 @@ class MainActivity : AppCompatActivity() {
             } catch(e:Throwable) {
                 runOnUiThread { setServerStatus(false) }
                 android.util.Log.e("ConsultaPreco","Falha na consulta PostgreSQL",e)
+                val errorMessages = generateSequence(e) { it.cause }
+                    .mapNotNull { it.message }
+                    .joinToString(" | ")
                 val detail = when {
-                    e.message?.contains("Connection refused",true)==true -> "Conexão recusada. Confira o IP, a porta e o firewall."
-                    e.message?.contains("timeout",true)==true -> "Tempo esgotado. Confira se o PostgreSQL aceita conexões pela rede."
-                    e.message?.contains("password",true)==true || e.message?.contains("authentication",true)==true -> "Falha de autenticação no PostgreSQL."
-                    e is LinkageError || e is NoClassDefFoundError -> "O driver PostgreSQL não é compatível com este Android: ${e.message ?: "biblioteca ausente"}"
-                    else -> (e.message ?: e.javaClass.simpleName)
+                    errorMessages.contains("no PostgreSQL user name specified", true) ||
+                        errorMessages.contains("nenhum nome de usuário do PostgreSQL", true) ||
+                        errorMessages.contains("user name", true) && errorMessages.contains("startup packet", true) ->
+                        "A configuração do banco de dados ainda não foi feita. Configure o usuário e a senha do PostgreSQL."
+                    errorMessages.contains("Connection refused", true) ||
+                        errorMessages.contains("Conexão recusada", true) ->
+                        "Servidor offline ou desligado. Verifique se o servidor está ligado e conectado à rede."
+                    errorMessages.contains("timeout", true) ->
+                        "Não foi possível alcançar o servidor. Verifique se ele está ligado e conectado à rede."
+                    errorMessages.contains("password", true) ||
+                        errorMessages.contains("authentication", true) ->
+                        "Não foi possível acessar o banco de dados. Verifique as configurações de acesso."
+                    e is LinkageError || e is NoClassDefFoundError ->
+                        "Não foi possível iniciar a conexão com o banco de dados."
+                    else ->
+                        "Não foi possível consultar os dados. Verifique a configuração do banco de dados."
                 }
-                runOnUiThread { showMessage("Não foi possível consultar o PostgreSQL. $detail") }
+                runOnUiThread { showMessage(detail) }
             }
         }
     }
