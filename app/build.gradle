@@ -20,13 +20,7 @@ android {
         jvmTarget = '17'
     }
 
-    buildFeatures {
-        buildConfig true
-    }
-
     defaultConfig {
-        buildConfigField 'String', 'APP_DB_LOGIN', '"' + (project.findProperty('APP_DB_LOGIN') ?: '') + '"'
-        buildConfigField 'String', 'APP_DB_KEY', '"' + (project.findProperty('APP_DB_KEY') ?: '') + '"'
         applicationId 'com.paesecia.consultaprodutos'
         minSdk 23
         targetSdk 35
