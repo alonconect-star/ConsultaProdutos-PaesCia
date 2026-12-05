@@ -40,6 +40,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var storeName: TextView
     private lateinit var serverIndicator: View
     private lateinit var productCountView: TextView
+    private lateinit var advertisementView: android.webkit.WebView
+    private val advertisementHandler = Handler(Looper.getMainLooper())
+    private val showAdvertisementRunnable = Runnable { advertisementView.visibility = View.VISIBLE }
     private val statusHandler = Handler(Looper.getMainLooper())
     private val statusExecutor = Executors.newSingleThreadExecutor()
     private val connectionCheck = object : Runnable {
@@ -443,6 +446,9 @@ class MainActivity : AppCompatActivity() {
                 barcode.text.clear()
                 prefs.edit().remove("last_product_search").apply()
                 result.removeAllViews()
+                advertisementHandler.removeCallbacks(showAdvertisementRunnable)
+                advertisementView.visibility = View.GONE
+                advertisementHandler.postDelayed(showAdvertisementRunnable, 3000)
                 barcode.requestFocus()
             }
             background = GradientDrawable().apply {
@@ -467,8 +473,46 @@ class MainActivity : AppCompatActivity() {
             addView(result, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // Faixa de publicidade da página de slides do servidor configurado no aplicativo.
+        advertisementView = android.webkit.WebView(this).apply {
+            setBackgroundColor(Color.WHITE)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.setSupportZoom(false)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            webViewClient = android.webkit.WebViewClient()
+            setOnClickListener {
+                val host = cfg("db_host", "192.168.0.200").trim()
+                    .removePrefix("http://").removePrefix("https://").trimEnd('/')
+                if (host.isNotBlank()) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://$host/marketing/slides.php")))
+                    } catch (_: Throwable) {
+                        Toast.makeText(this@MainActivity, "Não foi possível abrir a publicidade.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        root.addView(advertisementView, LinearLayout.LayoutParams(-1, dp(112)).apply {
+            topMargin = dp(6)
+        })
+        loadAdvertisement()
         setContentView(root)
         androidx.core.view.ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun loadAdvertisement() {
+        val host = cfg("db_host", "192.168.0.200").trim()
+            .removePrefix("http://").removePrefix("https://").trimEnd('/')
+        if (host.isBlank()) {
+            advertisementView.visibility = View.GONE
+            return
+        }
+        advertisementView.loadUrl("https://$host/marketing/slides.php")
     }
 
     private fun openScanner() {
@@ -491,6 +535,9 @@ class MainActivity : AppCompatActivity() {
     private fun search() {
         val code=barcode.text.toString().trim()
         if(code.isEmpty()){ Toast.makeText(this,"Informe ou leia um código de barras.",Toast.LENGTH_SHORT).show(); return }
+        // Oculta a publicidade enquanto houver uma pesquisa/lista de produtos.
+        advertisementHandler.removeCallbacks(showAdvertisementRunnable)
+        advertisementView.visibility = View.GONE
         // Guarda a última pesquisa para atualizar os mesmos produtos ao reabrir o aplicativo.
         prefs.edit().putString("last_product_search", code).apply()
 
@@ -764,6 +811,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         statusHandler.removeCallbacks(connectionCheck)
+        advertisementHandler.removeCallbacks(showAdvertisementRunnable)
+        advertisementView.stopLoading()
+        advertisementView.destroy()
         statusExecutor.shutdownNow()
         executor.shutdown()
         imageExecutor.shutdownNow()
