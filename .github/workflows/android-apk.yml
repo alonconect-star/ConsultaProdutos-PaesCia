@@ -34,9 +34,12 @@ jobs:
       - name: Compilar APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Renomear APK
+        run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ConsultaProduto.apk
+
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: ConsultaProdutos-PaesCia-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ConsultaProduto-APK
+          path: app/build/outputs/apk/debug/ConsultaProduto.apk
           if-no-files-found: error
