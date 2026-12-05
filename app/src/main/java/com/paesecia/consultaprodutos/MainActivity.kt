@@ -409,10 +409,4 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    companion object {
-        // Dados internos da conexão PostgreSQL. Não são exibidos na tela de configurações.
-        private const val DB_NAME = "gestores"
-        private const val DB_USER = "brajan"
-        private const val DB_PASSWORD = "orple"
-    }
 }
