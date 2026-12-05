@@ -1154,6 +1154,19 @@ class MainActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             textSize = 16f
         }
+        // Ao selecionar uma sugestão, preenche o usuário e avança direto para a senha.
+        userInput.setOnItemClickListener { parent, _, position, _ ->
+            val selectedName = parent.getItemAtPosition(position)?.toString().orEmpty()
+            if (selectedName.isNotBlank()) {
+                userInput.setText(selectedName, false)
+                passwordInput.requestFocus()
+                passwordInput.post {
+                    passwordInput.requestFocus()
+                    val keyboard = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    keyboard.showSoftInput(passwordInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
         val suggestionHandler = Handler(Looper.getMainLooper())
         var lastRequestedPrefix = ""
         var suggestionRunnable: Runnable? = null
