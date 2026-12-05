@@ -59,11 +59,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (cfg("admin_password_hash").isBlank() || cfg("admin_password_salt").isBlank()) {
-            showCreateAdminPasswordDialog()
-        } else {
-            startAppUi()
-        }
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = Color.rgb(13, 59, 102)
+        startAppUi()
     }
 
     private fun startAppUi() {
@@ -83,7 +82,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCreateAdminPasswordDialog() {
+    private fun showCreateAdminPasswordDialog(onCreated: () -> Unit) {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), dp(4))
@@ -123,7 +122,7 @@ class MainActivity : AppCompatActivity() {
                             .apply()
                         dialog.dismiss()
                         Toast.makeText(this, "Senha administradora criada.", Toast.LENGTH_LONG).show()
-                        startAppUi()
+                        onCreated()
                     }
                 }
             }
@@ -575,8 +574,14 @@ class MainActivity : AppCompatActivity() {
             text = "EDITAR CONFIG. BANCO DADOS"
             isAllCaps = false
             setOnClickListener {
-                verifyAdminPasswordDialog {
-                    showDatabaseSettingsDialog()
+                if (cfg("admin_password_hash").isBlank() || cfg("admin_password_salt").isBlank()) {
+                    showCreateAdminPasswordDialog {
+                        showDatabaseSettingsDialog()
+                    }
+                } else {
+                    verifyAdminPasswordDialog {
+                        showDatabaseSettingsDialog()
+                    }
                 }
             }
         }
