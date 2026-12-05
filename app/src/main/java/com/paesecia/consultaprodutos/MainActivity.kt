@@ -1191,8 +1191,62 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Login visual do funcionário. A autenticação real depende da rotina/hash do ERP.
-    // Enquanto esse método não for identificado, o acesso à edição permanece bloqueado.
+    // Validação inicial do funcionário: consulta usuários ativos e testa formatos comuns de senha.
+    // Não altera a senha nem grava a credencial no aparelho.
+    private fun verifyEmployeeCredentials(username: String, password: String, onResult: (Boolean, String) -> Unit) {
+        executor.execute {
+            val result = try {
+                val host = cfg("db_host", "192.168.0.200").trim()
+                val port = cfg("db_port", "5432").trim()
+                val props = Properties().apply {
+                    setProperty("user", cfg("db_user").trim())
+                    setProperty("password", cfg("db_password"))
+                    setProperty("sslmode", "disable")
+                    setProperty("connectTimeout", "8")
+                    setProperty("socketTimeout", "8")
+                }
+                val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
+                DriverManager.getConnection(url, props).use { connection ->
+                    val stored = mutableListOf<String>()
+                    connection.prepareStatement(
+                        """SELECT senha FROM public.seg_usuario
+                           WHERE sit = 'A' AND upper(trim(desc_usuario)) = ? LIMIT 2"""
+                    ).use { statement ->
+                        statement.setString(1, username.trim().uppercase(Locale.ROOT))
+                        statement.executeQuery().use { rs ->
+                            while (rs.next()) stored.add(rs.getString(1)?.trim().orEmpty())
+                        }
+                    }
+                    if (stored.isEmpty()) {
+                        false to "Usuário ativo não encontrado."
+                    } else {
+                        val bytes = password.toByteArray(Charsets.UTF_8)
+                        val candidates = linkedSetOf<String>()
+                        candidates.add(password)
+                        candidates.add(bytes.joinToString("") { "%02x".format(it) })
+                        candidates.add(bytes.joinToString("") { "%02X".format(it) })
+                        listOf("MD5", "SHA-1", "SHA-256", "SHA-512").forEach { algorithm ->
+                            val digest = java.security.MessageDigest.getInstance(algorithm).digest(bytes)
+                            candidates.add(digest.joinToString("") { "%02x".format(it) })
+                            candidates.add(digest.joinToString("") { "%02X".format(it) })
+                            candidates.add(Base64.encodeToString(digest, Base64.NO_WRAP))
+                        }
+                        val valid = stored.any { saved ->
+                            val normalized = saved.removePrefix("\\x").removePrefix("0x")
+                            candidates.any { it == saved || it.equals(saved, ignoreCase = true) || it.equals(normalized, ignoreCase = true) }
+                        }
+                        if (valid) true to "Acesso autorizado."
+                        else false to "Senha não reconhecida. O Gestores pode usar uma codificação própria; nenhuma senha foi alterada."
+                    }
+                }
+            } catch (error: Throwable) {
+                android.util.Log.w("ConsultaPreco", "Falha ao validar login do funcionário", error)
+                false to "Não foi possível validar o acesso. Confira a conexão com o servidor."
+            }
+            runOnUiThread { onResult(result.first, result.second) }
+        }
+    }
+    // Login do funcionário. A validação consulta a tabela seg_usuario.
     private fun employeeLoginDialog(product: JSONObject) {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1294,12 +1348,21 @@ class MainActivity : AppCompatActivity() {
                     username.isBlank() -> userInput.error = "Informe o usuário."
                     password.isBlank() -> passwordInput.error = "Informe a senha."
                     else -> {
-                        passwordInput.text?.clear()
-                        AlertDialog.Builder(this)
-                            .setTitle("Autenticação indisponível")
-                            .setMessage("A tela de acesso está pronta, mas a validação da senha do sistema comercial ainda não foi identificada. Por segurança, a edição deste produto permanece bloqueada.")
-                            .setPositiveButton("OK", null)
-                            .show()
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        verifyEmployeeCredentials(username, password) { valid, message ->
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            passwordInput.text?.clear()
+                            if (valid) {
+                                dialog.dismiss()
+                                editProductDialog(product)
+                            } else {
+                                AlertDialog.Builder(this)
+                                    .setTitle("Não foi possível entrar")
+                                    .setMessage(message)
+                                    .setPositiveButton("OK", null)
+                                    .show()
+                            }
+                        }
                     }
                 }
             }
