@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var barcode: EditText
     private lateinit var result: LinearLayout
     private lateinit var header: TextView
+    private lateinit var storeName: TextView
     private lateinit var serverIndicator: View
     private val statusHandler = Handler(Looper.getMainLooper())
     private val statusExecutor = Executors.newSingleThreadExecutor()
@@ -73,6 +74,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startAppUi() {
         buildUi()
+        loadStoreName()
         statusHandler.post(connectionCheck)
         intent?.getStringExtra("barcode")?.let { barcode.setText(it); search() }
     }
@@ -203,14 +205,28 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(logo, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
             marginEnd = dp(8)
         })
+        val titleContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         header = TextView(this).apply {
             text = "Consultas"
-            textSize = 21f
+            textSize = 20f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        topBar.addView(header, LinearLayout.LayoutParams(0, dp(44), 1f))
+        storeName = TextView(this).apply {
+            text = "Identificando loja..."
+            textSize = 11f
+            setTextColor(Color.rgb(220, 232, 244))
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        titleContainer.addView(header, LinearLayout.LayoutParams(-1, -2))
+        titleContainer.addView(storeName, LinearLayout.LayoutParams(-1, -2))
+        topBar.addView(titleContainer, LinearLayout.LayoutParams(0, dp(44), 1f))
         serverIndicator = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -471,6 +487,66 @@ class MainActivity : AppCompatActivity() {
                     else -> (e.message ?: e.javaClass.simpleName)
                 }
                 runOnUiThread { showMessage("Não foi possível consultar o PostgreSQL. $detail") }
+            }
+        }
+    }
+
+    // Localiza a coluna razao_social nas tabelas/views do schema public e exibe o nome da loja.
+    private fun loadStoreName() {
+        executor.execute {
+            var detectedName = ""
+            try {
+                Class.forName("org.postgresql.Driver")
+                val props = Properties().apply {
+                    setProperty("user", cfg("db_user").trim())
+                    setProperty("password", cfg("db_password"))
+                    setProperty("sslmode", "disable")
+                    setProperty("connectTimeout", "10")
+                    setProperty("socketTimeout", "10")
+                }
+                val jdbcUrl = "jdbc:postgresql://${cfg("db_host", "192.168.0.200").trim()}:${cfg("db_port", "5432").trim()}/${cfg("db_name", "gestores").trim()}"
+                DriverManager.getConnection(jdbcUrl, props).use { connection ->
+                    val candidates = mutableListOf<Pair<String, String>>()
+                    connection.prepareStatement(
+                        """SELECT table_schema, table_name
+                           FROM information_schema.columns
+                           WHERE table_schema = 'public'
+                             AND lower(column_name) = 'razao_social'
+                           ORDER BY table_name"""
+                    ).use { statement ->
+                        statement.executeQuery().use { rs ->
+                            while (rs.next()) candidates.add(rs.getString(1) to rs.getString(2))
+                        }
+                    }
+                    for ((schema, table) in candidates) {
+                        val safeSchema = schema.replace("\"", "\"\"")
+                        val safeTable = table.replace("\"", "\"\"")
+                        val sql = """SELECT NULLIF(TRIM("razao_social"::text), '')
+                                     FROM "$safeSchema"."$safeTable"
+                                     WHERE NULLIF(TRIM("razao_social"::text), '') IS NOT NULL
+                                     LIMIT 1"""
+                        try {
+                            connection.createStatement().use { statement ->
+                                statement.executeQuery(sql).use { rs ->
+                                    if (rs.next()) {
+                                        detectedName = rs.getString(1)?.trim().orEmpty()
+                                        if (detectedName.isNotBlank()) break
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            // Continua procurando em outra tabela/view se uma delas não permitir leitura.
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                android.util.Log.w("ConsultaPreco", "Não foi possível identificar a loja", e)
+            }
+            runOnUiThread {
+                if (::storeName.isInitialized) {
+                    storeName.text = detectedName.ifBlank { "Loja não identificada" }
+                    storeName.visibility = if (detectedName.isBlank()) View.GONE else View.VISIBLE
+                }
             }
         }
     }
