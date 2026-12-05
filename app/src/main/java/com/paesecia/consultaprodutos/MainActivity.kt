@@ -126,6 +126,26 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("CANCELAR", null)
             .create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val username = userInput.text.toString().trim().uppercase(Locale.ROOT)
+                val password = passwordInput.text.toString()
+                when {
+                    username.isBlank() -> userInput.error = "Informe o usuário."
+                    password.isBlank() -> passwordInput.error = "Informe a senha."
+                    else -> {
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
+                        passwordInput.text?.clear()
+                        diagnoseEmployeePassword(username, password) { resultMessage ->
+                            if (dialog.isShowing) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true
+                            AlertDialog.Builder(this)
+                                .setTitle("Resultado do teste")
+                                .setMessage(resultMessage)
+                                .setPositiveButton("OK", null)
+                                .show()
+                        }
+                    }
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val first = newPassword.text.toString()
                 val second = confirmPassword.text.toString()
@@ -1132,6 +1152,65 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Diagnóstico temporário: compara somente formatos comuns, sem liberar a edição.
+    // A senha digitada e os valores armazenados nunca são exibidos nem gravados em log.
+    private fun diagnoseEmployeePassword(username: String, password: String, onResult: (String) -> Unit) {
+        executor.execute {
+            val message = try {
+                val host = cfg("db_host", "192.168.0.200").trim()
+                val port = cfg("db_port", "5432").trim()
+                val props = Properties().apply {
+                    setProperty("user", cfg("db_user").trim())
+                    setProperty("password", cfg("db_password"))
+                    setProperty("sslmode", "disable")
+                    setProperty("connectTimeout", "8")
+                    setProperty("socketTimeout", "8")
+                }
+                val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
+                DriverManager.getConnection(url, props).use { connection ->
+                    val storedValues = mutableListOf<String>()
+                    connection.prepareStatement(
+                        """SELECT senha
+                           FROM public.seg_usuario
+                           WHERE sit = 'A'
+                             AND upper(trim(desc_usuario)) = ?
+                             AND senha IS NOT NULL
+                             AND trim(senha) <> ''"""
+                    ).use { statement ->
+                        statement.setString(1, username.uppercase(Locale.ROOT))
+                        statement.executeQuery().use { rs ->
+                            while (rs.next()) storedValues.add(rs.getString(1).orEmpty().trim())
+                        }
+                    }
+                    if (storedValues.isEmpty()) {
+                        "Nenhum cadastro ativo com senha foi encontrado para esse nome."
+                    } else {
+                        val inputBytes = password.toByteArray(Charsets.UTF_8)
+                        val candidates = linkedMapOf<String, String>()
+                        candidates["Texto convertido para hexadecimal"] =
+                            inputBytes.joinToString("") { "%02x".format(it) }
+                        listOf("MD5", "SHA-1", "SHA-256", "SHA-512").forEach { algorithm ->
+                            val digest = java.security.MessageDigest.getInstance(algorithm).digest(inputBytes)
+                            candidates[algorithm] = digest.joinToString("") { "%02x".format(it) }
+                        }
+                        val match = candidates.entries.firstOrNull { candidate ->
+                            storedValues.any { it.equals(candidate.value, ignoreCase = true) }
+                        }
+                        if (match != null) {
+                            "Correspondência encontrada com: ${match.key}.\n\nIsso é apenas uma pista técnica; o login continua bloqueado até validarmos o método oficial e o contexto da filial."
+                        } else {
+                            "Foram encontrados ${storedValues.size} cadastro(s) ativo(s), mas nenhum correspondeu aos formatos testados (texto em hexadecimal, MD5, SHA-1, SHA-256 ou SHA-512).\n\nIsso não prova que a senha esteja errada: o Gestores pode usar criptografia, chave própria ou outra transformação."
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                android.util.Log.w("ConsultaPreco", "Falha no diagnóstico do formato de senha", error)
+                "Não foi possível executar o diagnóstico. Verifique a conexão e as permissões de leitura da tabela seg_usuario."
+            }
+            runOnUiThread { onResult(message) }
+        }
+    }
+
     // Login visual do funcionário. A autenticação real depende da rotina/hash do ERP.
     // Enquanto esse método não for identificado, o acesso à edição permanece bloqueado.
     private fun employeeLoginDialog(product: JSONObject) {
@@ -1214,6 +1293,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Acesso do funcionário")
             .setView(form)
             .setPositiveButton("LOGAR", null)
+            .setNeutralButton("TESTAR FORMATO", null)
             .setNegativeButton("CANCELAR", null)
             .create()
         dialog.setOnDismissListener {
