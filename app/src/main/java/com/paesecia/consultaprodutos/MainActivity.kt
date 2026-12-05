@@ -584,6 +584,12 @@ class MainActivity : AppCompatActivity() {
                                         product.put(key, if (value == null) "" else value.toString())
                                     }
                                 }
+                                // Identificadores internos necessários para atualizar as tabelas-base.
+                                listOf("id_produto", "cod_filial").forEach { internalKey ->
+                                    val index = availableColumns[internalKey]
+                                    val value = if (index != null) rs.getObject(index) else null
+                                    product.put(internalKey, if (value == null) "" else value.toString())
+                                }
                                 val productCode = product.optString("cod_produto").trim()
                                 val barcodeCode = product.optString("cod_barra").trim()
                                 val description = product.optString("desc_produto").trim()
@@ -1033,11 +1039,33 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
                                 DriverManager.getConnection(url, props).use { connection ->
-                                    connection.prepareStatement("UPDATE public.vw_pesquisa_produto SET desc_produto = ?, preco_venda = ? WHERE cod_produto = ?").use { statement ->
-                                        statement.setString(1, newName)
-                                        statement.setBigDecimal(2, newPrice)
-                                        statement.setString(3, product.optString("cod_produto"))
-                                        if (statement.executeUpdate() == 0) throw IllegalStateException("Nenhum produto foi alterado.")
+                                    val productId = product.optString("id_produto").trim().toLongOrNull()
+                                        ?: throw IllegalStateException("Identificador interno do produto não encontrado.")
+                                    val branchCode = product.optString("cod_filial").trim()
+                                    if (branchCode.isBlank()) throw IllegalStateException("Código da filial não encontrado.")
+                                    connection.autoCommit = false
+                                    try {
+                                        connection.prepareStatement(
+                                            "UPDATE public.est_produto SET desc_produto = ? WHERE id_produto = ?"
+                                        ).use { statement ->
+                                            statement.setString(1, newName)
+                                            statement.setLong(2, productId)
+                                            if (statement.executeUpdate() == 0) throw IllegalStateException("Produto não encontrado na tabela est_produto.")
+                                        }
+                                        connection.prepareStatement(
+                                            "UPDATE public.est_produto_preco SET preco_venda = ? WHERE id_produto = ? AND cod_filial::text = ?"
+                                        ).use { statement ->
+                                            statement.setBigDecimal(1, newPrice)
+                                            statement.setLong(2, productId)
+                                            statement.setString(3, branchCode)
+                                            if (statement.executeUpdate() == 0) throw IllegalStateException("Preço não encontrado para este produto e filial.")
+                                        }
+                                        connection.commit()
+                                    } catch (error: Throwable) {
+                                        try { connection.rollback() } catch (_: Throwable) {}
+                                        throw error
+                                    } finally {
+                                        connection.autoCommit = true
                                     }
                                 }
                                 runOnUiThread {
@@ -1056,7 +1084,11 @@ class MainActivity : AppCompatActivity() {
                                 android.util.Log.e("ConsultaPreco", "Falha ao atualizar produto", e)
                                 runOnUiThread {
                                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                                    val message = if (e.message?.contains("permission", true) == true) "O usuário do banco não tem permissão para alterar produtos." else "Não foi possível salvar. Verifique se a view permite edição e se o usuário tem permissão de atualização."
+                                    val message = when {
+                                        e.message?.contains("permission", true) == true -> "O usuário do banco não tem permissão para alterar os produtos nas tabelas est_produto e est_produto_preco."
+                                        e.message?.contains("Identificador", true) == true || e.message?.contains("filial", true) == true || e.message?.contains("não encontrado", true) == true -> e.message ?: "Não foi possível localizar o produto ou o preço."
+                                        else -> "Não foi possível salvar nas tabelas est_produto e est_produto_preco. Verifique as permissões de atualização."
+                                    }
                                     AlertDialog.Builder(this).setTitle("Erro ao salvar").setMessage(message).setPositiveButton("OK", null).show()
                                 }
                             }
