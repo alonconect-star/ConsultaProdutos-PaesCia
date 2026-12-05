@@ -132,14 +132,14 @@ class MainActivity : AppCompatActivity() {
             try {
                 Class.forName("org.postgresql.Driver")
                 val props=Properties().apply {
-                    setProperty("user", DB_USER)
-                    setProperty("password", DB_PASSWORD)
+                    setProperty("user", cfg("db_user").trim())
+                    setProperty("password", cfg("db_password"))
                     setProperty("sslmode", "disable")
                     setProperty("connectTimeout", "10")
                     setProperty("socketTimeout", "15")
                     setProperty("tcpKeepAlive", "true")
                 }
-                val jdbcUrl="jdbc:postgresql://$host:$port/$DB_NAME"
+                val jdbcUrl="jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
                 DriverManager.getConnection(jdbcUrl,props).use { connection ->
                     // Pesquisa por código exato ou por parte do nome do produto.
                     val sql = """
@@ -323,6 +323,49 @@ class MainActivity : AppCompatActivity() {
         form.addView(ipInput, LinearLayout.LayoutParams(-1, -2))
 
         form.addView(TextView(this).apply {
+            text = "Banco de dados"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(12), 0, dp(3))
+        })
+        val databaseInput = EditText(this).apply {
+            setText(cfg("db_name", "gestores"))
+            textSize = 15f
+            setSingleLine(true)
+            hint = "Nome do banco"
+        }
+        form.addView(databaseInput, LinearLayout.LayoutParams(-1, -2))
+
+        form.addView(TextView(this).apply {
+            text = "Usuário PostgreSQL"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(12), 0, dp(3))
+        })
+        val userInput = EditText(this).apply {
+            setText(cfg("db_user"))
+            textSize = 15f
+            setSingleLine(true)
+            hint = "Usuário"
+        }
+        form.addView(userInput, LinearLayout.LayoutParams(-1, -2))
+
+        form.addView(TextView(this).apply {
+            text = "Senha PostgreSQL"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(12), 0, dp(3))
+        })
+        val passwordInput = EditText(this).apply {
+            setText(cfg("db_password"))
+            textSize = 15f
+            setSingleLine(true)
+            hint = "Senha"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        form.addView(passwordInput, LinearLayout.LayoutParams(-1, -2))
+
+        form.addView(TextView(this).apply {
             text = "Porta PostgreSQL"
             textSize = 14f
             setTextColor(Color.DKGRAY)
@@ -344,13 +387,20 @@ class MainActivity : AppCompatActivity() {
                 val host = ipInput.text.toString().trim()
                 val port = portInput.text.toString().trim()
                 val portNumber = port.toIntOrNull()
-                if (host.isEmpty() || portNumber == null || portNumber !in 1..65535) {
-                    Toast.makeText(this, "Informe um IP e uma porta válidos.", Toast.LENGTH_LONG).show()
+                val database = databaseInput.text.toString().trim()
+                val dbUser = userInput.text.toString().trim()
+                val dbPassword = passwordInput.text.toString()
+                if (host.isEmpty() || portNumber == null || portNumber !in 1..65535 ||
+                    database.isEmpty() || dbUser.isEmpty() || dbPassword.isEmpty()) {
+                    Toast.makeText(this, "Preencha todos os dados de conexão corretamente.", Toast.LENGTH_LONG).show()
                     settingsDialog()
                 } else {
                     prefs.edit()
                         .putString("db_host", host)
                         .putString("db_port", port)
+                        .putString("db_name", database)
+                        .putString("db_user", dbUser)
+                        .putString("db_password", dbPassword)
                         .apply()
                     Toast.makeText(this, "Configurações salvas.", Toast.LENGTH_SHORT).show()
                 }
