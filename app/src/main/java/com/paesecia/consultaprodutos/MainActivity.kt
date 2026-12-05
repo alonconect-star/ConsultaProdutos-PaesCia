@@ -60,8 +60,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Color.rgb(13, 59, 102)
+        // Controla explicitamente as áreas do sistema para evitar conteúdo atrás da barra de status
+        // em aparelhos Android 15 ou superior (targetSdk 35).
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+            .isAppearanceLightStatusBars = false
         startAppUi()
     }
 
@@ -168,6 +172,19 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(8))
             setBackgroundColor(Color.rgb(245, 247, 250))
+        }
+        // Mantém todo o conteúdo abaixo da barra de status e acima da navegação.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val systemBars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars()
+            )
+            view.setPadding(
+                dp(10) + systemBars.left,
+                dp(10) + systemBars.top,
+                dp(10) + systemBars.right,
+                dp(8) + systemBars.bottom
+            )
+            insets
         }
 
         val topBar = LinearLayout(this).apply {
@@ -307,6 +324,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
     }
 
     private fun openScanner() {
