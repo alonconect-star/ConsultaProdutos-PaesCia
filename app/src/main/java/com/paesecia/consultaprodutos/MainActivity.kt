@@ -1089,6 +1089,49 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Sugere nomes de funcionários ativos conforme o usuário digita.
+    // A consulta retorna somente a descrição; nenhuma informação de senha é carregada.
+    private fun searchEmployeeNames(prefix: String, onResult: (List<String>) -> Unit) {
+        executor.execute {
+            val names = try {
+                val host = cfg("db_host", "192.168.0.200").trim()
+                val port = cfg("db_port", "5432").trim()
+                val props = Properties().apply {
+                    setProperty("user", cfg("db_user").trim())
+                    setProperty("password", cfg("db_password"))
+                    setProperty("sslmode", "disable")
+                    setProperty("connectTimeout", "5")
+                    setProperty("socketTimeout", "5")
+                }
+                val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
+                DriverManager.getConnection(url, props).use { connection ->
+                    connection.prepareStatement(
+                        """
+                        SELECT DISTINCT upper(trim(desc_usuario)) AS nome
+                        FROM public.seg_usuario
+                        WHERE sit = 'A'
+                          AND COALESCE(trim(desc_usuario), '') <> ''
+                          AND upper(trim(desc_usuario)) LIKE ?
+                        ORDER BY nome
+                        LIMIT 10
+                        """.trimIndent()
+                    ).use { statement ->
+                        statement.setString(1, prefix.uppercase(Locale.ROOT) + "%")
+                        statement.executeQuery().use { rs ->
+                            val found = mutableListOf<String>()
+                            while (rs.next()) found.add(rs.getString("nome"))
+                            found
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                android.util.Log.w("ConsultaPreco", "Não foi possível buscar sugestões de funcionários", error)
+                emptyList()
+            }
+            runOnUiThread { onResult(names) }
+        }
+    }
+
     // Login visual do funcionário. A autenticação real depende da rotina/hash do ERP.
     // Enquanto esse método não for identificado, o acesso à edição permanece bloqueado.
     private fun employeeLoginDialog(product: JSONObject) {
@@ -1096,12 +1139,14 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
-        val userInput = EditText(this).apply {
+        val userInput = AutoCompleteTextView(this).apply {
             hint = "USUÁRIO"
             setSingleLine(true)
+            threshold = 1
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             filters = arrayOf(android.text.InputFilter.AllCaps())
             textSize = 16f
+            setAdapter(ArrayAdapter(this@MainActivity, android.R.layout.simple_dropdown_item_1line, mutableListOf<String>()))
         }
         val passwordInput = EditText(this).apply {
             hint = "SENHA"
@@ -1109,6 +1154,36 @@ class MainActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             textSize = 16f
         }
+        val suggestionHandler = Handler(Looper.getMainLooper())
+        var lastRequestedPrefix = ""
+        var suggestionRunnable: Runnable? = null
+        userInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val prefix = s?.toString()?.trim().orEmpty().uppercase(Locale.ROOT)
+                suggestionRunnable?.let { suggestionHandler.removeCallbacks(it) }
+                if (prefix.length < 2) {
+                    (userInput.adapter as? ArrayAdapter<String>)?.clear()
+                    return
+                }
+                val task = Runnable {
+                    lastRequestedPrefix = prefix
+                    searchEmployeeNames(prefix) { names ->
+                        // Descarta respostas antigas caso o usuário já tenha continuado digitando.
+                        if (userInput.text.toString().trim().uppercase(Locale.ROOT) == prefix) {
+                            val adapter = userInput.adapter as ArrayAdapter<String>
+                            adapter.clear()
+                            adapter.addAll(names)
+                            adapter.notifyDataSetChanged()
+                            if (names.isNotEmpty() && userInput.hasFocus()) userInput.showDropDown()
+                        }
+                    }
+                }
+                suggestionRunnable = task
+                suggestionHandler.postDelayed(task, 250)
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
         form.addView(TextView(this).apply {
             text = "USUÁRIO"
             textSize = 13f
@@ -1128,6 +1203,10 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("LOGAR", null)
             .setNegativeButton("CANCELAR", null)
             .create()
+        dialog.setOnDismissListener {
+            suggestionRunnable?.let { suggestionHandler.removeCallbacks(it) }
+            passwordInput.text?.clear()
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val username = userInput.text.toString().trim().uppercase(Locale.ROOT)
