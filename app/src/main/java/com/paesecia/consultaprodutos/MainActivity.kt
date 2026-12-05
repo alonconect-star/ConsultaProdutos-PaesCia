@@ -952,7 +952,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(2), dp(12), dp(2))
             isClickable = true
             isFocusable = true
-            setOnClickListener { verifyAdminPasswordDialog { editProductDialog(p) } }
+            setOnClickListener { employeeLoginDialog(p) }
         }, LinearLayout.LayoutParams(dp(52), dp(44)))
         result.addView(productTitleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         keys.forEachIndexed { i,key ->
@@ -1046,6 +1046,66 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    // Login visual do funcionário. A autenticação real depende da rotina/hash do ERP.
+    // Enquanto esse método não for identificado, o acesso à edição permanece bloqueado.
+    private fun employeeLoginDialog(product: JSONObject) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val userInput = EditText(this).apply {
+            hint = "USUÁRIO"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            filters = arrayOf(android.text.InputFilter.AllCaps())
+            textSize = 16f
+        }
+        val passwordInput = EditText(this).apply {
+            hint = "SENHA"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 16f
+        }
+        form.addView(TextView(this).apply {
+            text = "USUÁRIO"
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+        })
+        form.addView(userInput, LinearLayout.LayoutParams(-1, -2))
+        form.addView(TextView(this).apply {
+            text = "SENHA"
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(12), 0, 0)
+        })
+        form.addView(passwordInput, LinearLayout.LayoutParams(-1, -2))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Acesso do funcionário")
+            .setView(form)
+            .setPositiveButton("LOGAR", null)
+            .setNegativeButton("CANCELAR", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val username = userInput.text.toString().trim().uppercase(Locale.ROOT)
+                val password = passwordInput.text.toString()
+                when {
+                    username.isBlank() -> userInput.error = "Informe o usuário."
+                    password.isBlank() -> passwordInput.error = "Informe a senha."
+                    else -> {
+                        passwordInput.text?.clear()
+                        AlertDialog.Builder(this)
+                            .setTitle("Autenticação indisponível")
+                            .setMessage("A tela de acesso está pronta, mas a validação da senha do sistema comercial ainda não foi identificada. Por segurança, a edição deste produto permanece bloqueada.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun editProductDialog(product: JSONObject) {
