@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var header: TextView
     private lateinit var storeName: TextView
     private lateinit var serverIndicator: View
+    private lateinit var productCountView: TextView
     private val statusHandler = Handler(Looper.getMainLooper())
     private val statusExecutor = Executors.newSingleThreadExecutor()
     private val connectionCheck = object : Runnable {
@@ -49,7 +50,13 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Throwable) {
                     false
                 }
-                runOnUiThread { setServerStatus(online) }
+                val totalProducts = if (online) {
+                    try { fetchProductCount() } catch (_: Throwable) { null }
+                } else null
+                runOnUiThread {
+                    setServerStatus(online)
+                    updateProductCount(totalProducts)
+                }
                 statusHandler.postDelayed(this, 15000)
             }
         }
@@ -233,6 +240,16 @@ class MainActivity : AppCompatActivity() {
         titleContainer.addView(header, LinearLayout.LayoutParams(-1, -2))
         titleContainer.addView(storeName, LinearLayout.LayoutParams(-1, -2))
         topBar.addView(titleContainer, LinearLayout.LayoutParams(0, dp(44), 1f))
+        productCountView = TextView(this).apply {
+            text = "—"
+            textSize = 13f
+            setTextColor(Color.rgb(76, 220, 130))
+            gravity = Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            contentDescription = "Quantidade de produtos cadastrados no servidor"
+            setPadding(dp(2), 0, dp(5), 0)
+        }
+        topBar.addView(productCountView, LinearLayout.LayoutParams(-2, dp(36)))
         serverIndicator = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -610,6 +627,36 @@ class MainActivity : AppCompatActivity() {
         }
         serverIndicator.contentDescription =
             if (online) "Servidor PostgreSQL conectado" else "Servidor PostgreSQL offline"
+    }
+
+    private fun updateProductCount(count: Long?) {
+        if (!::productCountView.isInitialized) return
+        productCountView.text = count?.let {
+            NumberFormat.getIntegerInstance(Locale("pt", "BR")).format(it)
+        } ?: "—"
+    }
+
+    private fun fetchProductCount(): Long? {
+        val host = cfg("db_host", "192.168.0.200").trim()
+        val port = cfg("db_port", "5432").trim().toIntOrNull() ?: return null
+        if (host.isEmpty() || port !in 1..65535) return null
+        Class.forName("org.postgresql.Driver")
+        val props = Properties().apply {
+            setProperty("user", cfg("db_user").trim())
+            setProperty("password", cfg("db_password"))
+            setProperty("sslmode", "disable")
+            setProperty("connectTimeout", "5")
+            setProperty("socketTimeout", "10")
+            setProperty("tcpKeepAlive", "true")
+        }
+        val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
+        DriverManager.getConnection(url, props).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT COUNT(*) FROM public.vw_pesquisa_produto").use { rs ->
+                    return if (rs.next()) rs.getLong(1) else null
+                }
+            }
+        }
     }
 
     private fun testDatabaseConnection(): Boolean {
