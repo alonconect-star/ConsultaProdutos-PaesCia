@@ -23,6 +23,10 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import android.util.Base64
 
 class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("consulta_config", MODE_PRIVATE) }
@@ -55,9 +59,107 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (cfg("admin_password_hash").isBlank() || cfg("admin_password_salt").isBlank()) {
+            showCreateAdminPasswordDialog()
+        } else {
+            startAppUi()
+        }
+    }
+
+    private fun startAppUi() {
         buildUi()
         statusHandler.post(connectionCheck)
         intent?.getStringExtra("barcode")?.let { barcode.setText(it); search() }
+    }
+
+    private fun hashAdminPassword(password: CharArray, salt: ByteArray): String {
+        val spec = PBEKeySpec(password, salt, 120000, 256)
+        return try {
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun showCreateAdminPasswordDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(4))
+        }
+        val passwordInput = EditText(this).apply {
+            hint = "Criar senha de administrador"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val confirmInput = EditText(this).apply {
+            hint = "Confirmar senha"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        form.addView(passwordInput)
+        form.addView(confirmInput)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Criar senha administradora")
+            .setMessage("Cadastre uma senha para proteger a edição das configurações do banco de dados.")
+            .setView(form)
+            .setCancelable(false)
+            .setPositiveButton("CRIAR", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val password = passwordInput.text.toString()
+                val confirmation = confirmInput.text.toString()
+                when {
+                    password.length < 6 -> passwordInput.error = "Use pelo menos 6 caracteres."
+                    password != confirmation -> confirmInput.error = "As senhas não conferem."
+                    else -> {
+                        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                        val hash = hashAdminPassword(password.toCharArray(), salt)
+                        prefs.edit()
+                            .putString("admin_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                            .putString("admin_password_hash", hash)
+                            .apply()
+                        dialog.dismiss()
+                        Toast.makeText(this, "Senha administradora criada.", Toast.LENGTH_LONG).show()
+                        startAppUi()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun verifyAdminPasswordDialog(onSuccess: () -> Unit) {
+        val passwordInput = EditText(this).apply {
+            hint = "Senha administradora"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Acesso administrativo")
+            .setMessage("Digite a senha criada na primeira abertura do aplicativo.")
+            .setView(passwordInput)
+            .setPositiveButton("CONFIRMAR", null)
+            .setNegativeButton("CANCELAR", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val saltText = cfg("admin_password_salt")
+                val savedHash = cfg("admin_password_hash")
+                val salt = try { Base64.decode(saltText, Base64.NO_WRAP) } catch (_: Throwable) { byteArrayOf() }
+                val enteredHash = try { hashAdminPassword(passwordInput.text.toString().toCharArray(), salt) } catch (_: Throwable) { "" }
+                if (salt.isNotEmpty() && savedHash.isNotBlank() && enteredHash == savedHash) {
+                    dialog.dismiss()
+                    onSuccess()
+                } else {
+                    passwordInput.error = "Senha incorreta."
+                    passwordInput.text?.clear()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
@@ -401,53 +503,10 @@ class MainActivity : AppCompatActivity() {
         form.addView(ipInput, LinearLayout.LayoutParams(-1, -2))
 
         form.addView(TextView(this).apply {
-            text = "Banco de dados"
+            text = "Porta"
             textSize = 14f
             setTextColor(Color.DKGRAY)
-            setPadding(0, dp(12), 0, dp(3))
-        })
-        val databaseInput = EditText(this).apply {
-            setText(cfg("db_name", "gestores"))
-            textSize = 15f
-            setSingleLine(true)
-            hint = "Nome do banco"
-        }
-        form.addView(databaseInput, LinearLayout.LayoutParams(-1, -2))
-
-        form.addView(TextView(this).apply {
-            text = "Usuário PostgreSQL"
-            textSize = 14f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, dp(12), 0, dp(3))
-        })
-        val userInput = EditText(this).apply {
-            setText(cfg("db_user"))
-            textSize = 15f
-            setSingleLine(true)
-            hint = "Usuário"
-        }
-        form.addView(userInput, LinearLayout.LayoutParams(-1, -2))
-
-        form.addView(TextView(this).apply {
-            text = "Senha PostgreSQL"
-            textSize = 14f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, dp(12), 0, dp(3))
-        })
-        val passwordInput = EditText(this).apply {
-            setText(cfg("db_password"))
-            textSize = 15f
-            setSingleLine(true)
-            hint = "Senha"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        form.addView(passwordInput, LinearLayout.LayoutParams(-1, -2))
-
-        form.addView(TextView(this).apply {
-            text = "Porta PostgreSQL"
-            textSize = 14f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, dp(12), 0, dp(3))
+            setPadding(0, dp(10), 0, dp(3))
         })
         val portInput = EditText(this).apply {
             setText(cfg("db_port", "5432"))
@@ -458,29 +517,85 @@ class MainActivity : AppCompatActivity() {
         }
         form.addView(portInput, LinearLayout.LayoutParams(-1, -2))
 
+        val databaseButton = Button(this).apply {
+            text = "EDITAR CONFIG. BANCO DADOS"
+            isAllCaps = false
+            setOnClickListener {
+                verifyAdminPasswordDialog {
+                    showDatabaseSettingsDialog()
+                }
+            }
+        }
+        form.addView(databaseButton, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(16)
+        })
+
         AlertDialog.Builder(this)
             .setTitle("Configurações")
             .setView(form)
-            .setPositiveButton("SALVAR") { _, _ ->
+            .setPositiveButton("SALVAR IP / PORTA") { _, _ ->
                 val host = ipInput.text.toString().trim()
                 val port = portInput.text.toString().trim()
                 val portNumber = port.toIntOrNull()
+                if (host.isEmpty() || portNumber == null || portNumber !in 1..65535) {
+                    Toast.makeText(this, "Informe um IP e uma porta válidos.", Toast.LENGTH_LONG).show()
+                    settingsDialog()
+                } else {
+                    prefs.edit().putString("db_host", host).putString("db_port", port).apply()
+                    Toast.makeText(this, "IP e porta salvos.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("FECHAR", null)
+            .show()
+    }
+
+    private fun showDatabaseSettingsDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+
+        fun addField(title: String, hintText: String, value: String, password: Boolean = false): EditText {
+            form.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                setTextColor(Color.DKGRAY)
+                setPadding(0, dp(10), 0, dp(3))
+            })
+            val input = EditText(this).apply {
+                setText(value)
+                textSize = 15f
+                setSingleLine(true)
+                hint = hintText
+                if (password) {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                }
+            }
+            form.addView(input, LinearLayout.LayoutParams(-1, -2))
+            return input
+        }
+
+        val databaseInput = addField("Banco de dados", "Nome do banco", cfg("db_name", "gestores"))
+        val userInput = addField("Usuário PostgreSQL", "Usuário", cfg("db_user"))
+        val passwordInput = addField("Senha PostgreSQL", "Senha", cfg("db_password"), true)
+
+        AlertDialog.Builder(this)
+            .setTitle("Configurações do banco de dados")
+            .setView(form)
+            .setPositiveButton("SALVAR") { _, _ ->
                 val database = databaseInput.text.toString().trim()
                 val dbUser = userInput.text.toString().trim()
                 val dbPassword = passwordInput.text.toString()
-                if (host.isEmpty() || portNumber == null || portNumber !in 1..65535 ||
-                    database.isEmpty() || dbUser.isEmpty() || dbPassword.isEmpty()) {
-                    Toast.makeText(this, "Preencha todos os dados de conexão corretamente.", Toast.LENGTH_LONG).show()
-                    settingsDialog()
+                if (database.isEmpty() || dbUser.isEmpty() || dbPassword.isEmpty()) {
+                    Toast.makeText(this, "Preencha todos os dados do banco de dados.", Toast.LENGTH_LONG).show()
+                    showDatabaseSettingsDialog()
                 } else {
                     prefs.edit()
-                        .putString("db_host", host)
-                        .putString("db_port", port)
                         .putString("db_name", database)
                         .putString("db_user", dbUser)
                         .putString("db_password", dbPassword)
                         .apply()
-                    Toast.makeText(this, "Configurações salvas.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Configurações do banco de dados salvas.", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("CANCELAR", null)
