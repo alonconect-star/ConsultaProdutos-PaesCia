@@ -76,7 +76,69 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Color.TRANSPARENT
         androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
             .isAppearanceLightStatusBars = false
+        initializeDefaultAdminPassword()
         startAppUi()
+    }
+
+    // Define a senha padrão 2214 na primeira execução desta versão.
+    // Se o usuário já tiver uma senha antiga, ela é migrada para o novo padrão uma única vez.
+    private fun initializeDefaultAdminPassword() {
+        if (!prefs.getBoolean("admin_password_default_2214_initialized", false)) {
+            saveAdminPassword("2214")
+            prefs.edit().putBoolean("admin_password_default_2214_initialized", true).apply()
+        }
+    }
+
+    private fun saveAdminPassword(password: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = hashAdminPassword(password.toCharArray(), salt)
+        prefs.edit()
+            .putString("admin_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString("admin_password_hash", hash)
+            .apply()
+    }
+
+    private fun changeAdminPasswordDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(4))
+        }
+        val newPassword = EditText(this).apply {
+            hint = "Nova senha"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val confirmPassword = EditText(this).apply {
+            hint = "Confirmar nova senha"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        form.addView(newPassword)
+        form.addView(confirmPassword)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Alterar senha de acesso")
+            .setMessage("A senha padrão é 2214. Você pode definir outra senha numérica.")
+            .setView(form)
+            .setPositiveButton("SALVAR", null)
+            .setNegativeButton("CANCELAR", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val first = newPassword.text.toString()
+                val second = confirmPassword.text.toString()
+                when {
+                    first.length < 4 -> newPassword.error = "Use pelo menos 4 números."
+                    !first.all { it.isDigit() } -> newPassword.error = "Use somente números."
+                    first != second -> confirmPassword.error = "As senhas não conferem."
+                    else -> {
+                        saveAdminPassword(first)
+                        dialog.dismiss()
+                        Toast.makeText(this, "Senha de acesso alterada.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun startAppUi() {
@@ -159,7 +221,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Acesso administrativo")
-            .setMessage("Digite a senha criada na primeira abertura do aplicativo.")
+            .setMessage("Digite a senha administradora. A senha padrão é 2214.")
             .setView(passwordInput)
             .setPositiveButton("CONFIRMAR", null)
             .setNegativeButton("CANCELAR", null)
@@ -949,14 +1011,8 @@ class MainActivity : AppCompatActivity() {
             text = "EDITAR CONFIG. BANCO DADOS"
             isAllCaps = false
             setOnClickListener {
-                if (cfg("admin_password_hash").isBlank() || cfg("admin_password_salt").isBlank()) {
-                    showCreateAdminPasswordDialog {
-                        showDatabaseSettingsDialog()
-                    }
-                } else {
-                    verifyAdminPasswordDialog {
-                        showDatabaseSettingsDialog()
-                    }
+                verifyAdminPasswordDialog {
+                    showDatabaseSettingsDialog()
                 }
             }
         }
@@ -1012,6 +1068,15 @@ class MainActivity : AppCompatActivity() {
         val databaseInput = addField("Banco de dados", "Nome do banco", cfg("db_name", "gestores"))
         val userInput = addField("Usuário PostgreSQL", "Usuário", cfg("db_user"))
         val passwordInput = addField("Senha PostgreSQL", "Senha", cfg("db_password"), true)
+
+        val changePasswordButton = Button(this).apply {
+            text = "ALTERAR SENHA DE ACESSO"
+            isAllCaps = false
+            setOnClickListener { changeAdminPasswordDialog() }
+        }
+        form.addView(changePasswordButton, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(14)
+        })
 
         AlertDialog.Builder(this)
             .setTitle("Configurações do banco de dados")
