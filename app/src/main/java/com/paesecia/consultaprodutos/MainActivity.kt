@@ -126,26 +126,6 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("CANCELAR", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val username = userInput.text.toString().trim().uppercase(Locale.ROOT)
-                val password = passwordInput.text.toString()
-                when {
-                    username.isBlank() -> userInput.error = "Informe o usuário."
-                    password.isBlank() -> passwordInput.error = "Informe a senha."
-                    else -> {
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
-                        passwordInput.text?.clear()
-                        diagnoseEmployeePassword(username, password) { resultMessage ->
-                            if (dialog.isShowing) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true
-                            AlertDialog.Builder(this)
-                                .setTitle("Resultado do teste")
-                                .setMessage(resultMessage)
-                                .setPositiveButton("OK", null)
-                                .show()
-                        }
-                    }
-                }
-            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val first = newPassword.text.toString()
                 val second = confirmPassword.text.toString()
@@ -1293,7 +1273,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Acesso do funcionário")
             .setView(form)
             .setPositiveButton("LOGAR", null)
-            .setNeutralButton("TESTAR FORMATO", null)
+            .setNeutralButton("ADM", null)
             .setNegativeButton("CANCELAR", null)
             .create()
         dialog.setOnDismissListener {
@@ -1301,6 +1281,12 @@ class MainActivity : AppCompatActivity() {
             passwordInput.text?.clear()
         }
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                verifyAdminPasswordDialog {
+                    dialog.dismiss()
+                    editProductDialog(product)
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val username = userInput.text.toString().trim().uppercase(Locale.ROOT)
                 val password = passwordInput.text.toString()
