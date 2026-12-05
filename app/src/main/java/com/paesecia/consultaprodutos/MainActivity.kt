@@ -164,11 +164,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun buildUi() {
-        root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18)); setBackgroundColor(Color.rgb(245,247,250)) }
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(8))
+            setBackgroundColor(Color.rgb(245, 247, 250))
+        }
+
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(10), dp(8))
+            setPadding(dp(10), dp(4), dp(6), dp(4))
             setBackgroundColor(Color.rgb(13, 59, 102))
         }
         val logo = ImageView(this).apply {
@@ -176,17 +182,17 @@ class MainActivity : AppCompatActivity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo"
         }
-        topBar.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
-            marginEnd = dp(12)
+        topBar.addView(logo, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginEnd = dp(8)
         })
         header = TextView(this).apply {
             text = "Consultas"
-            textSize = 23f
+            textSize = 21f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        topBar.addView(header, LinearLayout.LayoutParams(0, dp(54), 1f))
+        topBar.addView(header, LinearLayout.LayoutParams(0, dp(44), 1f))
         serverIndicator = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -194,39 +200,87 @@ class MainActivity : AppCompatActivity() {
             }
             contentDescription = "Status do servidor: verificando"
         }
-        topBar.addView(serverIndicator, LinearLayout.LayoutParams(dp(13), dp(13)).apply {
-            marginEnd = dp(8)
+        topBar.addView(serverIndicator, LinearLayout.LayoutParams(dp(12), dp(12)).apply {
+            marginEnd = dp(5)
         })
         val settingsButton = TextView(this).apply {
             text = "⚙"
-            textSize = 28f
+            textSize = 26f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             contentDescription = "Configurações"
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(6), 0, dp(6), 0)
             setOnClickListener { settingsDialog() }
             isClickable = true
             isFocusable = true
         }
-        topBar.addView(settingsButton, LinearLayout.LayoutParams(dp(52), dp(52)))
+        topBar.addView(settingsButton, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
-        barcode=EditText(this).apply { hint="Digite o código de barras ou nome do produto"; textSize=18f; setSingleLine(true); setTextColor(Color.BLACK); setHintTextColor(Color.DKGRAY); setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
-        root.addView(barcode, LinearLayout.LayoutParams(-1,-2))
-        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setPadding(0,dp(10),0,dp(10)) }
-        val scan=Button(this).apply { text="📷 LER CÓDIGO"; setOnClickListener { openScanner() } }
-        val search=Button(this).apply { text="CONSULTAR"; setOnClickListener { search() } }
-        actions.addView(scan, LinearLayout.LayoutParams(0,-2,1f)); actions.addView(search, LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(actions)
-        result=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.WHITE) }
-        // Toda a tela fica dentro de uma rolagem vertical, inclusive os campos
-        // superiores e todos os dados do produto.
-        root.addView(result, LinearLayout.LayoutParams(-1,-2))
-        val scrollView = ScrollView(this).apply {
+
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val scanButton = TextView(this).apply {
+            text = "▣"
+            textSize = 27f
+            setTextColor(Color.rgb(13, 59, 102))
+            gravity = Gravity.CENTER
+            contentDescription = "Ler código de barras"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openScanner() }
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(215, 222, 230))
+            }
+        }
+        searchRow.addView(scanButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            marginEnd = dp(7)
+        })
+        barcode = EditText(this).apply {
+            hint = "Código de barras ou nome do produto"
+            textSize = 16f
+            setSingleLine(true)
+            setTextColor(Color.BLACK)
+            setHintTextColor(Color.DKGRAY)
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(215, 222, 230))
+            }
+        }
+        searchRow.addView(barcode, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(searchRow, LinearLayout.LayoutParams(-1, -2))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val searchButton = Button(this).apply {
+            text = "CONSULTAR"
+            textSize = 14f
+            setOnClickListener { search() }
+        }
+        actions.addView(searchButton, LinearLayout.LayoutParams(-1, dp(46)))
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2))
+
+        result = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setBackgroundColor(Color.WHITE)
+        }
+        val resultScroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            addView(root)
+            addView(result, ScrollView.LayoutParams(-1, -2))
         }
-        setContentView(scrollView)
+        root.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
     }
 
     private fun openScanner() {
