@@ -553,7 +553,7 @@ class MainActivity : AppCompatActivity() {
             advertisementView.visibility = View.GONE
             return
         }
-        advertisementView.loadUrl("https://$host/marketing/slides.php")
+        advertisementView.loadUrl("http://$host/marketing/slides.php")
     }
 
     private fun openScanner() {
