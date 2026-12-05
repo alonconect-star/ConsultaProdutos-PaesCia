@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,7 @@ import android.util.Base64
 class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("consulta_config", MODE_PRIVATE) }
     private val executor = Executors.newSingleThreadExecutor()
+    private val imageExecutor = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
     private lateinit var barcode: EditText
     private lateinit var result: LinearLayout
@@ -299,6 +301,7 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             setOnClickListener {
                 barcode.text.clear()
+                result.removeAllViews()
                 barcode.requestFocus()
             }
             background = GradientDrawable().apply {
@@ -504,6 +507,7 @@ class MainActivity : AppCompatActivity() {
         statusHandler.removeCallbacks(connectionCheck)
         statusExecutor.shutdownNow()
         executor.shutdown()
+        imageExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -576,6 +580,69 @@ class MainActivity : AppCompatActivity() {
             result.addView(line)
             val divider=View(this).apply { setBackgroundColor(Color.rgb(230,233,237)) }
             result.addView(divider,LinearLayout.LayoutParams(-1,dp(1)))
+        }
+
+        // A imagem usa o mesmo IP configurado para o servidor e o código de barras do produto.
+        val imageHost = cfg("db_host", "192.168.0.200").trim()
+            .removePrefix("http://").removePrefix("https://").trimEnd('/')
+        val productBarcode = p.optString("cod_barra").trim()
+        val imageUrl = if (imageHost.isNotBlank() && productBarcode.isNotBlank()) {
+            "http://$imageHost/Imagens/$productBarcode.png"
+        } else ""
+
+        val imageContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+        }
+        imageContainer.addView(TextView(this).apply {
+            text = "IMAGEM DO PRODUTO"
+            textSize = 12f
+            setTextColor(Color.GRAY)
+            gravity = Gravity.START
+        }, LinearLayout.LayoutParams(-1, -2))
+        val imageView = ImageView(this).apply {
+            tag = imageUrl
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Imagem do produto"
+            setImageResource(android.R.drawable.ic_menu_gallery)
+        }
+        val imageStatus = TextView(this).apply {
+            text = "SEM IMAGEM"
+            textSize = 14f
+            setTextColor(Color.GRAY)
+            gravity = Gravity.CENTER
+        }
+        imageContainer.addView(imageStatus, LinearLayout.LayoutParams(-1, dp(150)))
+        result.addView(imageContainer, LinearLayout.LayoutParams(-1, -2))
+
+        if (imageUrl.isNotBlank()) {
+            imageExecutor.execute {
+                val bitmap = try {
+                    val connection = java.net.URL(imageUrl).openConnection() as java.net.HttpURLConnection
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 7000
+                    connection.instanceFollowRedirects = true
+                    try {
+                        connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    } finally {
+                        connection.disconnect()
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+                runOnUiThread {
+                    if (imageStatus.parent != null && imageView.tag == imageUrl) {
+                        if (bitmap != null) {
+                            imageContainer.removeView(imageStatus)
+                            imageView.setImageBitmap(bitmap)
+                            imageContainer.addView(imageView, LinearLayout.LayoutParams(-1, dp(220)))
+                        } else {
+                            imageStatus.text = "SEM IMAGEM"
+                        }
+                    }
+                }
+            }
         }
     }
 
