@@ -253,20 +253,47 @@ class MainActivity : AppCompatActivity() {
             }
         }
         searchRow.addView(barcode, LinearLayout.LayoutParams(0, dp(48), 1f))
-        root.addView(searchRow, LinearLayout.LayoutParams(-1, -2))
 
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val searchButton = TextView(this).apply {
+            text = "🔍"
+            textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(8))
-        }
-        val searchButton = Button(this).apply {
-            text = "CONSULTAR"
-            textSize = 14f
+            contentDescription = "Consultar produto"
+            isClickable = true
+            isFocusable = true
             setOnClickListener { search() }
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(215, 222, 230))
+            }
         }
-        actions.addView(searchButton, LinearLayout.LayoutParams(-1, dp(46)))
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        searchRow.addView(searchButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply {
+            marginStart = dp(6)
+        })
+
+        val clearButton = TextView(this).apply {
+            text = "✕"
+            textSize = 22f
+            setTextColor(Color.rgb(90, 98, 108))
+            gravity = Gravity.CENTER
+            contentDescription = "Limpar pesquisa"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                barcode.text.clear()
+                barcode.requestFocus()
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(215, 222, 230))
+            }
+        }
+        searchRow.addView(clearButton, LinearLayout.LayoutParams(dp(42), dp(48)).apply {
+            marginStart = dp(5)
+        })
+        root.addView(searchRow, LinearLayout.LayoutParams(-1, -2))
 
         result = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
