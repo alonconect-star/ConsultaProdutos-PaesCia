@@ -1211,6 +1211,7 @@ class MainActivity : AppCompatActivity() {
                     settingsDialog()
                 } else {
                     prefs.edit().putString("db_host", host).putString("db_port", port).apply()
+                    if (::advertisementView.isInitialized) loadAdvertisement()
                     Toast.makeText(this, "IP e porta salvos.", Toast.LENGTH_SHORT).show()
                 }
             }
