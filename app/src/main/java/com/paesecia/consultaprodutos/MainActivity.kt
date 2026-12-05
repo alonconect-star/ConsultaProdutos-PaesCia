@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
     private fun hashAdminPassword(password: CharArray, salt: ByteArray): String {
         val spec = PBEKeySpec(password, salt, 120000, 256)
         return try {
-            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
                 .generateSecret(spec).encoded
             Base64.encodeToString(bytes, Base64.NO_WRAP)
         } finally {
