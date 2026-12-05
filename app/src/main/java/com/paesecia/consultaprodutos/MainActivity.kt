@@ -76,7 +76,13 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         loadStoreName()
         statusHandler.post(connectionCheck)
-        intent?.getStringExtra("barcode")?.let { barcode.setText(it); search() }
+        val initialQuery = intent?.getStringExtra("barcode")
+            ?.takeIf { it.isNotBlank() }
+            ?: cfg("last_product_search").takeIf { it.isNotBlank() }
+        if (initialQuery != null) {
+            barcode.setText(initialQuery)
+            search()
+        }
     }
 
     private fun hashAdminPassword(password: CharArray, salt: ByteArray): String {
@@ -235,8 +241,28 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Status do servidor: verificando"
         }
         topBar.addView(serverIndicator, LinearLayout.LayoutParams(dp(12), dp(12)).apply {
-            marginEnd = dp(5)
+            marginEnd = dp(3)
         })
+        val refreshButton = TextView(this).apply {
+            text = "🔄"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Atualizar produtos e preços"
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener {
+                val query = barcode.text.toString().trim().ifBlank { cfg("last_product_search") }
+                if (query.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Faça uma pesquisa primeiro para atualizar os resultados.", Toast.LENGTH_SHORT).show()
+                } else {
+                    barcode.setText(query)
+                    search()
+                }
+            }
+            isClickable = true
+            isFocusable = true
+        }
+        topBar.addView(refreshButton, LinearLayout.LayoutParams(dp(38), dp(44)))
         val settingsButton = TextView(this).apply {
             text = "⚙"
             textSize = 26f
@@ -366,6 +392,8 @@ class MainActivity : AppCompatActivity() {
     private fun search() {
         val code=barcode.text.toString().trim()
         if(code.isEmpty()){ Toast.makeText(this,"Informe ou leia um código de barras.",Toast.LENGTH_SHORT).show(); return }
+        // Guarda a última pesquisa para atualizar os mesmos produtos ao reabrir o aplicativo.
+        prefs.edit().putString("last_product_search", code).apply()
 
         val host=cfg("db_host","192.168.0.200").trim()
         val port=cfg("db_port","5432").trim()
