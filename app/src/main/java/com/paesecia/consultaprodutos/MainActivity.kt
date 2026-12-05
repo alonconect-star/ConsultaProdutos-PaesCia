@@ -836,7 +836,7 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0, dp(4), 0, 0)
             })
             details.addView(TextView(this).apply {
-                text = "Preço: R$ ${formatProductValue("preco_venda", product.optString("preco_venda"))}"
+                text = "Preço venda: R$ ${formatProductValue("preco_venda", product.optString("preco_venda"))}"
                 textSize = 14f
                 setTextColor(Color.rgb(25, 125, 75))
                 setPadding(0, dp(4), 0, 0)
