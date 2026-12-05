@@ -343,6 +343,7 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             setOnClickListener {
                 barcode.text.clear()
+                prefs.edit().remove("last_product_search").apply()
                 result.removeAllViews()
                 barcode.requestFocus()
             }
