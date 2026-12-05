@@ -538,7 +538,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        root.addView(advertisementView, LinearLayout.LayoutParams(-1, dp(240)).apply {
+        root.addView(advertisementView, LinearLayout.LayoutParams(-1, dp(300)).apply {
             topMargin = dp(6)
         })
         loadAdvertisement()
