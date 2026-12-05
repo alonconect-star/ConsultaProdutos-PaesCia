@@ -16,6 +16,8 @@ import org.json.JSONObject
 import java.sql.DriverManager
 import java.util.Properties
 import java.text.NumberFormat
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -162,6 +164,22 @@ class MainActivity : AppCompatActivity() {
                             while (rs.next()) {
                                 val product = JSONObject()
                                 keys.forEach { key ->
+                                    // Markup não existe como coluna na view: é calculado a partir do custo e da venda.
+                                    if (key == "markup") {
+                                        val costIndex = availableColumns["preco_custo"]
+                                        val saleIndex = availableColumns["preco_venda"]
+                                        val cost = costIndex?.let { rs.getString(it) }?.replace(",", ".")?.toBigDecimalOrNull()
+                                        val sale = saleIndex?.let { rs.getString(it) }?.replace(",", ".")?.toBigDecimalOrNull()
+                                        val markup = if (cost != null && sale != null && cost.compareTo(BigDecimal.ZERO) != 0) {
+                                            sale.divide(cost, 8, RoundingMode.HALF_UP)
+                                                .subtract(BigDecimal.ONE)
+                                                .multiply(BigDecimal("100"))
+                                                .stripTrailingZeros()
+                                                .toPlainString()
+                                        } else ""
+                                        product.put(key, markup)
+                                        return@forEach
+                                    }
                                     val columnIndex = availableColumns[key.lowercase(Locale.ROOT)]
                                     if (key == "desc_familia") {
                                         val familyColumns = (1..metadata.columnCount).filter {
