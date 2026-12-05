@@ -223,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(10), 0, dp(4))
         }
         val scanButton = TextView(this).apply {
-            text = "▣"
+            text = "📷"
             textSize = 27f
             setTextColor(Color.rgb(13, 59, 102))
             gravity = Gravity.CENTER
