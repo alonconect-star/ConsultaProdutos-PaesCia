@@ -877,7 +877,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun showProduct(p:JSONObject) {
         result.removeAllViews()
-        result.addView(TextView(this).apply { text="PRODUTO ENCONTRADO"; textSize=17f; setTextColor(Color.rgb(25,125,75)); setPadding(0,0,0,dp(8)) })
+        val productTitleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        productTitleRow.addView(TextView(this).apply {
+            text = "PRODUTO ENCONTRADO"
+            textSize = 17f
+            setTextColor(Color.rgb(25, 125, 75))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        productTitleRow.addView(TextView(this).apply {
+            text = "✎"
+            textSize = 27f
+            setTextColor(Color.rgb(13, 59, 102))
+            gravity = Gravity.CENTER
+            contentDescription = "Editar produto"
+            setPadding(dp(12), dp(2), dp(12), dp(2))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { verifyAdminPasswordDialog { editProductDialog(p) } }
+        }, LinearLayout.LayoutParams(dp(52), dp(44)))
+        result.addView(productTitleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         keys.forEachIndexed { i,key ->
             // A data de cadastro será exibida depois da imagem, no final dos detalhes.
             if (key == "data_cadastro") return@forEachIndexed
@@ -969,6 +990,82 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun editProductDialog(product: JSONObject) {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
+        val nameInput = EditText(this).apply { hint = "Nome do produto"; minLines = 2; setText(product.optString("desc_produto")); textSize = 16f }
+        val priceInput = EditText(this).apply {
+            hint = "Preço de venda"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(product.optString("preco_venda").replace(".", ","))
+            textSize = 16f
+        }
+        form.addView(TextView(this).apply { text = "Nome do produto"; textSize = 13f; setTextColor(Color.DKGRAY) })
+        form.addView(nameInput, LinearLayout.LayoutParams(-1, -2))
+        form.addView(TextView(this).apply { text = "Valor de venda"; textSize = 13f; setTextColor(Color.DKGRAY); setPadding(0, dp(12), 0, 0) })
+        form.addView(priceInput, LinearLayout.LayoutParams(-1, -2))
+        val dialog = AlertDialog.Builder(this).setTitle("Editar produto").setView(form)
+            .setPositiveButton("SALVAR ALTERAÇÃO", null).setNegativeButton("CANCELAR", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newName = nameInput.text.toString().trim()
+                val priceText = priceInput.text.toString().trim()
+                val normalizedPrice = if (priceText.contains(",")) priceText.replace(".", "").replace(",", ".") else priceText
+                val newPrice = normalizedPrice.toBigDecimalOrNull()
+                when {
+                    newName.isBlank() -> nameInput.error = "Informe o nome do produto."
+                    newPrice == null || newPrice < BigDecimal.ZERO -> priceInput.error = "Informe um valor de venda válido."
+                    product.optString("cod_produto").isBlank() -> Toast.makeText(this, "Código do produto não identificado.", Toast.LENGTH_LONG).show()
+                    else -> {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        executor.execute {
+                            try {
+                                val host = cfg("db_host", "192.168.0.200").trim()
+                                val port = cfg("db_port", "5432").trim()
+                                val props = Properties().apply {
+                                    setProperty("user", cfg("db_user").trim())
+                                    setProperty("password", cfg("db_password"))
+                                    setProperty("sslmode", "disable")
+                                    setProperty("connectTimeout", "10")
+                                    setProperty("socketTimeout", "15")
+                                }
+                                val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
+                                DriverManager.getConnection(url, props).use { connection ->
+                                    connection.prepareStatement("UPDATE public.vw_pesquisa_produto SET desc_produto = ?, preco_venda = ? WHERE cod_produto = ?").use { statement ->
+                                        statement.setString(1, newName)
+                                        statement.setBigDecimal(2, newPrice)
+                                        statement.setString(3, product.optString("cod_produto"))
+                                        if (statement.executeUpdate() == 0) throw IllegalStateException("Nenhum produto foi alterado.")
+                                    }
+                                }
+                                runOnUiThread {
+                                    product.put("desc_produto", newName)
+                                    product.put("preco_venda", newPrice.stripTrailingZeros().toPlainString())
+                                    val cost = product.optString("preco_custo").replace(",", ".").toBigDecimalOrNull()
+                                    if (cost != null && cost.compareTo(BigDecimal.ZERO) != 0) {
+                                        val markup = newPrice.divide(cost, 8, RoundingMode.HALF_UP).subtract(BigDecimal.ONE).multiply(BigDecimal("100"))
+                                        product.put("markup", markup.stripTrailingZeros().toPlainString())
+                                    }
+                                    dialog.dismiss()
+                                    showProduct(product)
+                                    Toast.makeText(this, "Produto atualizado com sucesso.", Toast.LENGTH_LONG).show()
+                                }
+                            } catch (e: Throwable) {
+                                android.util.Log.e("ConsultaPreco", "Falha ao atualizar produto", e)
+                                runOnUiThread {
+                                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                    val message = if (e.message?.contains("permission", true) == true) "O usuário do banco não tem permissão para alterar produtos." else "Não foi possível salvar. Verifique se a view permite edição e se o usuário tem permissão de atualização."
+                                    AlertDialog.Builder(this).setTitle("Erro ao salvar").setMessage(message).setPositiveButton("OK", null).show()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun settingsDialog() {
