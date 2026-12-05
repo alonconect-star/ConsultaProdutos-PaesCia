@@ -275,6 +275,25 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
         }
         topBar.addView(settingsButton, LinearLayout.LayoutParams(dp(44), dp(44)))
+
+        val aboutButton = TextView(this).apply {
+            text = "?"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Sobre o aplicativo"
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Sobre o aplicativo")
+                    .setMessage("Desenvolvido por Magno Alonso")
+                    .setPositiveButton("FECHAR", null)
+                    .show()
+            }
+            isClickable = true
+            isFocusable = true
+        }
+        topBar.addView(aboutButton, LinearLayout.LayoutParams(dp(36), dp(44)))
         root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
 
         val searchRow = LinearLayout(this).apply {
