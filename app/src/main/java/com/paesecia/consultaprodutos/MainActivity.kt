@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val keys = listOf("cod_produto","cod_barra","desc_produto","preco_custo","markup","preco_venda","fracao_qtde","estoque","desc_familia")
+    private val keys = listOf("cod_produto","cod_barra","desc_produto","preco_custo","markup","preco_venda","fracao_qtde","estoque","desc_familia","data_cadastro")
     private val defaults = listOf("Código do produto","Código de barras","Descrição do produto","Preço de custo","Markup","Preço de venda","Fração / quantidade","Estoque","Família")
     private fun cfg(k:String, d:String="") = prefs.getString(k,d) ?: d
     private fun label(i:Int) = cfg("label_$i", defaults[i])
@@ -651,6 +651,8 @@ class MainActivity : AppCompatActivity() {
         result.removeAllViews()
         result.addView(TextView(this).apply { text="PRODUTO ENCONTRADO"; textSize=17f; setTextColor(Color.rgb(25,125,75)); setPadding(0,0,0,dp(8)) })
         keys.forEachIndexed { i,key ->
+            // A data de cadastro será exibida depois da imagem, no final dos detalhes.
+            if (key == "data_cadastro") return@forEachIndexed
             val value=formatProductValue(key,p.optString(key,""))
             val line=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(4),dp(8),dp(4),dp(8)) }
             line.addView(TextView(this).apply { text=label(i); textSize=12f; setTextColor(Color.GRAY) })
@@ -693,6 +695,23 @@ class MainActivity : AppCompatActivity() {
         }
         imageContainer.addView(imageStatus, LinearLayout.LayoutParams(-1, dp(150)))
         result.addView(imageContainer, LinearLayout.LayoutParams(-1, -2))
+
+        val registrationDate = p.optString("data_cadastro").trim()
+        val dateLine = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        dateLine.addView(TextView(this).apply {
+            text = "DATA DE CADASTRO"
+            textSize = 12f
+            setTextColor(Color.GRAY)
+        })
+        dateLine.addView(TextView(this).apply {
+            text = registrationDate.ifBlank { "—" }
+            textSize = 17f
+            setTextColor(Color.rgb(30, 40, 50))
+        })
+        result.addView(dateLine)
 
         if (imageUrl.isNotBlank()) {
             imageExecutor.execute {
