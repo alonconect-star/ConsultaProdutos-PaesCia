@@ -614,36 +614,89 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8))
         })
         products.forEach { product ->
+            val imageHost = cfg("db_host", "192.168.0.200").trim()
+                .removePrefix("http://").removePrefix("https://").trimEnd('/')
+            val productBarcode = product.optString("cod_barra").trim()
+            val imageUrl = if (imageHost.isNotBlank() && productBarcode.isNotBlank()) {
+                "http://$imageHost/Imagens/$productBarcode.png"
+            } else ""
+
             val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(12), dp(8), dp(12))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(9), dp(8), dp(9))
                 isClickable = true
                 isFocusable = true
                 setBackgroundResource(android.R.drawable.list_selector_background)
                 setOnClickListener { showProduct(product) }
             }
-            item.addView(TextView(this).apply {
+            val thumbnail = ImageView(this).apply {
+                tag = imageUrl
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = "Miniatura do produto"
+                setImageResource(android.R.drawable.ic_menu_gallery)
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(242, 244, 247))
+                    cornerRadius = dp(6).toFloat()
+                }
+            }
+            item.addView(thumbnail, LinearLayout.LayoutParams(dp(66), dp(66)).apply {
+                marginEnd = dp(11)
+            })
+
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            details.addView(TextView(this).apply {
                 text = product.optString("desc_produto", "Produto")
                 textSize = 16f
                 setTextColor(Color.rgb(25, 45, 65))
                 setTypeface(null, android.graphics.Typeface.BOLD)
             })
-            item.addView(TextView(this).apply {
+            details.addView(TextView(this).apply {
                 text = "Código: ${product.optString("cod_produto")}   |   Barras: ${product.optString("cod_barra")}"
                 textSize = 13f
                 setTextColor(Color.DKGRAY)
                 setPadding(0, dp(4), 0, 0)
             })
-            item.addView(TextView(this).apply {
+            details.addView(TextView(this).apply {
                 text = "Preço: R$ ${formatProductValue("preco_venda", product.optString("preco_venda"))}"
                 textSize = 14f
                 setTextColor(Color.rgb(25, 125, 75))
                 setPadding(0, dp(4), 0, 0)
             })
+            item.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             result.addView(item)
             result.addView(View(this).apply {
                 setBackgroundColor(Color.rgb(230, 233, 237))
             }, LinearLayout.LayoutParams(-1, dp(1)))
+
+            if (imageUrl.isNotBlank()) {
+                imageExecutor.execute {
+                    val bitmap = try {
+                        val connection = java.net.URL(imageUrl).openConnection() as java.net.HttpURLConnection
+                        connection.connectTimeout = 5000
+                        connection.readTimeout = 7000
+                        connection.instanceFollowRedirects = true
+                        try {
+                            connection.inputStream.use { stream ->
+                                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                                BitmapFactory.decodeStream(stream, null, options)
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    runOnUiThread {
+                        if (bitmap != null && thumbnail.tag == imageUrl) {
+                            thumbnail.setImageBitmap(bitmap)
+                        }
+                    }
+                }
+            }
         }
     }
 
