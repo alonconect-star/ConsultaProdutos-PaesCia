@@ -117,7 +117,7 @@ class MainActivity : AppCompatActivity() {
         form.addView(confirmPassword)
         val dialog = AlertDialog.Builder(this)
             .setTitle("Alterar senha de acesso")
-            .setMessage("A senha padrão é 2214. Você pode definir outra senha numérica.")
+            .setMessage("Você pode definir uma nova senha numérica para proteger o acesso.")
             .setView(form)
             .setPositiveButton("SALVAR", null)
             .setNegativeButton("CANCELAR", null)
@@ -221,7 +221,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Acesso administrativo")
-            .setMessage("Digite a senha administradora. A senha padrão é 2214.")
+            .setMessage("Digite a senha administradora para continuar.")
             .setView(passwordInput)
             .setPositiveButton("CONFIRMAR", null)
             .setNegativeButton("CANCELAR", null)
