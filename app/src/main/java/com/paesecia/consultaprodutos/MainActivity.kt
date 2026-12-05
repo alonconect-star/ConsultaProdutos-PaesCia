@@ -525,17 +525,19 @@ class MainActivity : AppCompatActivity() {
                                      FROM "$safeSchema"."$safeTable"
                                      WHERE NULLIF(TRIM("razao_social"::text), '') IS NOT NULL
                                      LIMIT 1"""
+                        var candidateName = ""
                         try {
                             connection.createStatement().use { statement ->
                                 statement.executeQuery(sql).use { rs ->
-                                    if (rs.next()) {
-                                        detectedName = rs.getString(1)?.trim().orEmpty()
-                                        if (detectedName.isNotBlank()) break
-                                    }
+                                    if (rs.next()) candidateName = rs.getString(1)?.trim().orEmpty()
                                 }
                             }
                         } catch (_: Throwable) {
                             // Continua procurando em outra tabela/view se uma delas não permitir leitura.
+                        }
+                        if (candidateName.isNotBlank()) {
+                            detectedName = candidateName
+                            break
                         }
                     }
                 }
