@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -15,6 +17,7 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.sql.DriverManager
 import java.util.Properties
+import android.graphics.drawable.GradientDrawable
 import java.text.NumberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -28,6 +31,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var barcode: EditText
     private lateinit var result: LinearLayout
     private lateinit var header: TextView
+    private lateinit var serverIndicator: View
+    private val statusHandler = Handler(Looper.getMainLooper())
+    private val statusExecutor = Executors.newSingleThreadExecutor()
+    private val connectionCheck = object : Runnable {
+        override fun run() {
+            statusExecutor.execute {
+                val online = try {
+                    testDatabaseConnection()
+                } catch (_: Throwable) {
+                    false
+                }
+                runOnUiThread { setServerStatus(online) }
+                statusHandler.postDelayed(this, 15000)
+            }
+        }
+    }
 
     private val keys = listOf("cod_produto","cod_barra","desc_produto","preco_custo","markup","preco_venda","fracao_qtde","estoque","desc_familia")
     private val defaults = listOf("Código do produto","Código de barras","Descrição do produto","Preço de custo","Markup","Preço de venda","Fração / quantidade","Estoque","Família")
@@ -37,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+        statusHandler.post(connectionCheck)
         intent?.getStringExtra("barcode")?.let { barcode.setText(it); search() }
     }
 
@@ -65,6 +85,16 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         topBar.addView(header, LinearLayout.LayoutParams(0, dp(54), 1f))
+        serverIndicator = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(145, 150, 158))
+            }
+            contentDescription = "Status do servidor: verificando"
+        }
+        topBar.addView(serverIndicator, LinearLayout.LayoutParams(dp(13), dp(13)).apply {
+            marginEnd = dp(8)
+        })
         val settingsButton = TextView(this).apply {
             text = "⚙"
             textSize = 28f
@@ -141,6 +171,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val jdbcUrl="jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
                 DriverManager.getConnection(jdbcUrl,props).use { connection ->
+                    runOnUiThread { setServerStatus(true) }
                     // Pesquisa por código exato ou por parte do nome do produto.
                     val sql = """
                         SELECT *
@@ -156,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                         statement.setString(2, "%$code%")
                         statement.setString(3, code)
                         statement.executeQuery().use { rs ->
-                            val products = mutableListOf<JSONObject>()
+                            val productsByKey = LinkedHashMap<String, JSONObject>()
                             val metadata = rs.metaData
                             val availableColumns = (1..metadata.columnCount).associateBy {
                                 metadata.getColumnLabel(it).lowercase(Locale.ROOT)
@@ -203,8 +234,19 @@ class MainActivity : AppCompatActivity() {
                                         product.put(key, if (value == null) "" else value.toString())
                                     }
                                 }
-                                products.add(product)
+                                val productCode = product.optString("cod_produto").trim()
+                                val barcodeCode = product.optString("cod_barra").trim()
+                                val description = product.optString("desc_produto").trim()
+                                val uniqueKey = when {
+                                    productCode.isNotEmpty() -> "produto:$productCode"
+                                    barcodeCode.isNotEmpty() -> "barra:$barcodeCode"
+                                    else -> "descricao:${description.lowercase(Locale.ROOT)}"
+                                }
+                                if (!productsByKey.containsKey(uniqueKey)) {
+                                    productsByKey[uniqueKey] = product
+                                }
                             }
+                            val products = productsByKey.values.toList()
                             runOnUiThread {
                                 when (products.size) {
                                     0 -> showMessage("Produto não encontrado.")
@@ -216,6 +258,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch(e:Throwable) {
+                runOnUiThread { setServerStatus(false) }
                 android.util.Log.e("ConsultaPreco","Falha na consulta PostgreSQL",e)
                 val detail = when {
                     e.message?.contains("Connection refused",true)==true -> "Conexão recusada. Confira o IP, a porta e o firewall."
@@ -227,6 +270,41 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { showMessage("Não foi possível consultar o PostgreSQL. $detail") }
             }
         }
+    }
+
+    private fun setServerStatus(online: Boolean) {
+        if (!::serverIndicator.isInitialized) return
+        val color = if (online) Color.rgb(38, 166, 91) else Color.rgb(145, 150, 158)
+        serverIndicator.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+        serverIndicator.contentDescription =
+            if (online) "Servidor PostgreSQL conectado" else "Servidor PostgreSQL offline"
+    }
+
+    private fun testDatabaseConnection(): Boolean {
+        val host = cfg("db_host", "192.168.0.200").trim()
+        val port = cfg("db_port", "5432").trim().toIntOrNull() ?: return false
+        if (host.isEmpty() || port !in 1..65535) return false
+        Class.forName("org.postgresql.Driver")
+        val props = Properties().apply {
+            setProperty("user", cfg("db_user").trim())
+            setProperty("password", cfg("db_password"))
+            setProperty("sslmode", "disable")
+            setProperty("connectTimeout", "3")
+            setProperty("socketTimeout", "3")
+            setProperty("tcpKeepAlive", "true")
+        }
+        val url = "jdbc:postgresql://$host:$port/${cfg("db_name", "gestores").trim()}"
+        DriverManager.getConnection(url, props).use { return true }
+    }
+
+    override fun onDestroy() {
+        statusHandler.removeCallbacks(connectionCheck)
+        statusExecutor.shutdownNow()
+        executor.shutdown()
+        super.onDestroy()
     }
 
     private fun showMessage(message:String) {
