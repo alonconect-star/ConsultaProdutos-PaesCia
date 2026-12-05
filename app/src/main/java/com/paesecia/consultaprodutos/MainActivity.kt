@@ -999,7 +999,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Preço de venda"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(product.optString("preco_venda").replace(".", ","))
+            setText((product.optString("preco_venda").replace(",", ".").toBigDecimalOrNull() ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP).toPlainString().replace(".", ","))
             textSize = 16f
         }
         form.addView(TextView(this).apply { text = "Nome do produto"; textSize = 13f; setTextColor(Color.DKGRAY) })
@@ -1013,7 +1013,7 @@ class MainActivity : AppCompatActivity() {
                 val newName = nameInput.text.toString().trim()
                 val priceText = priceInput.text.toString().trim()
                 val normalizedPrice = if (priceText.contains(",")) priceText.replace(".", "").replace(",", ".") else priceText
-                val newPrice = normalizedPrice.toBigDecimalOrNull()
+                val newPrice = normalizedPrice.toBigDecimalOrNull()?.setScale(2, RoundingMode.HALF_UP)
                 when {
                     newName.isBlank() -> nameInput.error = "Informe o nome do produto."
                     newPrice == null || newPrice < BigDecimal.ZERO -> priceInput.error = "Informe um valor de venda válido."
