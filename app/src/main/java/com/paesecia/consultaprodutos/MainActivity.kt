@@ -484,7 +484,48 @@ class MainActivity : AppCompatActivity() {
             settings.setSupportZoom(false)
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
-            webViewClient = android.webkit.WebViewClient()
+            webViewClient = object : android.webkit.WebViewClient() {
+                private fun showAdvertisementError(message: String) {
+                    val html = "<html><head><meta name='viewport' content='width=device-width, initial-scale=1'>" +
+                        "<style>body{margin:0;background:#fff;color:#555;font-family:Arial,sans-serif;" +
+                        "display:flex;align-items:center;justify-content:center;text-align:center;" +
+                        "height:100vh;padding:12px;box-sizing:border-box;font-size:13px}</style></head>" +
+                        "<body>" + message + "</body></html>"
+                    advertisementView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                }
+
+                override fun onReceivedError(
+                    view: android.webkit.WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        showAdvertisementError("Não foi possível carregar a publicidade.<br>Verifique a conexão e o endereço do servidor.")
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: android.webkit.WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    errorResponse: android.webkit.WebResourceResponse?
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request?.isForMainFrame == true) {
+                        val status = errorResponse?.statusCode?.toString() ?: "desconhecido"
+                        showAdvertisementError("O servidor recusou a publicidade.<br>Erro HTTP: " + status + ".")
+                    }
+                }
+
+                override fun onReceivedSslError(
+                    view: android.webkit.WebView?,
+                    handler: android.webkit.SslErrorHandler?,
+                    error: android.net.http.SslError?
+                ) {
+                    handler?.cancel()
+                    showAdvertisementError("Falha na validação do certificado HTTPS.<br>Confira se o certificado do servidor está instalado e válido para o IP configurado.")
+                }
+            }
             setOnClickListener {
                 val host = cfg("db_host", "192.168.0.200").trim()
                     .removePrefix("http://").removePrefix("https://").trimEnd('/')
