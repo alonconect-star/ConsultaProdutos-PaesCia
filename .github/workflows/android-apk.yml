@@ -32,10 +32,7 @@ jobs:
         run: gradle --version
 
       - name: Compilar APK
-        env:
-          APP_DB_LOGIN: ${{ secrets.APP_DB_LOGIN }}
-          APP_DB_KEY: ${{ secrets.APP_DB_KEY }}
-        run: gradle --no-daemon -PAPP_DB_LOGIN="$APP_DB_LOGIN" -PAPP_DB_KEY="$APP_DB_KEY" assembleDebug
+        run: gradle --no-daemon assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
